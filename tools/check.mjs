@@ -11,7 +11,7 @@ function sample(mode,tick){
  const ptr=e.frame(mode,tick);
  return new Float32Array(e.memory.buffer,ptr,len+6).slice();
 }
-for (const [mode,name,step,n] of [[0,'study',100,144],[1,'turn',24,176]]){
+for (const [mode,name,step,n] of [[0,'study',100,144],[1,'turn',24,187]]){
  const path=process.argv[2]+'/'+name;
  const native=new Float32Array(readFileSync(path+'.bin').buffer);
  const rod=mode?readFileSync(path+'.csv','utf8').trim().split('\n').map(line=>line.split(',').map(Number)):null;
@@ -42,7 +42,7 @@ for(let frame=0;frame<144;frame++){
 }
 console.log('atlas max difference (mm)',maxDelta);
 assert(maxDelta<.001);
-for(const [mode,name,step,nFrames] of [[1,'turn',24,176],[3,'gestures',100,121]]){
+for(const [mode,name,step,nFrames] of [[1,'turn',24,187],[3,'gestures',100,121],[4,'thumb',100,121]]){
  const ref=new Float32Array(readFileSync(process.argv[2]+'/'+name+'.fine').buffer);
  const n=e.fine_count()*3;assert.equal(ref.length,nFrames*n);
  let max=0;

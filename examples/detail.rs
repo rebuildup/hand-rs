@@ -32,9 +32,19 @@ fn main() -> std::io::Result<()> {
     let pen = std::path::Path::new(&format!("{path}.csv")).exists();
     let mut sim = hand_motion::trick::Trial::new(hand_motion::Pen::default());
     for (i, frame) in cage.chunks_exact(skin.rest.len()).enumerate() {
-        let mut points = detail.deform(frame, 1., 1.);
-        if pen {
+        let t = i as f64 / 24.;
+        let opp = if pen {
             sim.seek(i as u64 * 24);
+            sim.skeleton().opposition
+        } else if path.ends_with("thumb") {
+            hand_motion::gestures::opposition(t).opposition
+        } else if path.ends_with("gestures") {
+            hand_motion::gestures::pose(t).opposition
+        } else {
+            0.
+        };
+        let mut points = detail.pose(frame, 1., 1., opp);
+        if pen {
             hand_motion::contact::fit(
                 &detail.faces,
                 &mut points,

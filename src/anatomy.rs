@@ -71,14 +71,15 @@ pub fn landmarks(s: &Skeleton, rest: &[Vertex], points: &mut [V]) {
             lift += (1.4 + 3.1 * activation) * knuckle + (1.22 + 0.86 * s.extensor) * tendon
                 - 1.9 * bell(u.abs() - 9.7, 4.3) * bell(y + 3., 17.) * (0.6 + 0.6 * activation);
         }
-        let thenar = bell(r.x - 24., 12.) * bell(r.y - 46., 20.) * (1. + 2.5 * s.opposition);
+        let thenar = crate::thumb::raised(r, s.opposition);
+        *p += b * (s.wrist * thenar);
         let hypothenar = bell(r.x + 26., 10.) * bell(r.y - 49., 23.) * (0.9 + 1.6 * s.cup);
         let hollow = bell(r.x, 17.) * bell(r.y - 60., 23.) * (2.4 + 3.4 * s.cup);
         let inter = bell(r.x - 36., 10.) * bell(r.y - 62., 17.) * s.opposition * 3.;
         *p += s.wrist
             * V::Z
             * b
-            * (ease(5., 17., r.z) * (thenar + hypothenar - hollow) - back * (lift + inter));
+            * (ease(5., 17., r.z) * (hypothenar - hollow) - back * (lift + inter));
     }
 }
 
@@ -260,6 +261,11 @@ pub fn contour(vertex: &Vertex) -> V {
     let q = if x < 0. { a[0] } else { a[2] } - a[1];
     let offset = p - a[1] - q * (x / q.dot(span));
     let (u, z) = (offset.dot(side), offset.dot(palm));
+    if d == 0 {
+        let volume = bell(x - 6., 18.) * ease(32., 18., x);
+        let thickness = side * (0.046 * u) + palm * (0.060 * z + 0.78 * ease(0., 8., z));
+        return p + weight * volume * thickness;
+    }
     let head = bell(x, 8.0);
     let distal = bell(x - l, 5.);
     let shaft = (1. - head) * (1. - distal);

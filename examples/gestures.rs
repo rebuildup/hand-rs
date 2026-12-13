@@ -12,7 +12,11 @@ fn main() -> std::io::Result<()> {
     let skin = Surface::default();
     for i in 0..121 {
         let t = i as f64;
-        let rig = gestures::pose(t / 24.);
+        let rig = if env::args().nth(2).is_some() {
+            gestures::opposition(t / 24.)
+        } else {
+            gestures::pose(t / 24.)
+        };
         for v in skin.deform(&rig) {
             for x in v.to_array() {
                 mesh.write_all(&(x as f32).to_le_bytes())?;

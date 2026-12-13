@@ -90,17 +90,16 @@ impl Skeleton {
             let f = &mut fingers[d];
             f.joint[0] = (wrist * (base + m * (rest[0] - base)) + shift) * b.scale;
             if d == 0 {
-                // Opposing the thumb and curling its MCP share the thenar workspace.
-                // Roll off redundant excursions before the web folds onto itself.
-                let onset = 0.66 - 0.21 * ease(0.0, 0.195, y) - 0.25 * ease(0.21, 0.32, y);
-                let excess = (a.opposition - onset).max(0.);
-                let o = a.opposition.min(onset) + 0.056 * (excess / 0.056).tanh();
-                f.rot[0] = wrist
-                    * Q::from_rotation_z(o * 0.54 + x)
-                    * Q::from_rotation_y(-o * 1.08)
-                    * Q::from_rotation_x(0.19 * o);
-                f.rot[1] = f.rot[0] * Q::from_rotation_z(y) * Q::from_rotation_x(y * 0.34);
-                f.rot[2] = f.rot[1] * Q::from_rotation_z(z);
+                let o = a.opposition.clamp(0., 1.);
+                f.joint[0] += wrist * crate::thumb::glide(o) * b.scale;
+                // Recruit the saddle joint before local flexion. Continuous
+                // caps avoid abruptly dropping opposition as MCP drive grows.
+                let swing = (0.86 * o + 0.16 * y).clamp(0., 0.94);
+                f.rot[0] = wrist * crate::thumb::basal_motion(swing, 0.19 * (x / 0.42).tanh());
+                let mp = 0.68 * (y / 0.88).tanh();
+                let ip = 0.92 * (z / 0.97).tanh();
+                f.rot[1] = f.rot[0] * Q::from_axis_angle(crate::anatomy::hinge(0, 1), mp);
+                f.rot[2] = f.rot[1] * Q::from_axis_angle(crate::anatomy::hinge(0, 2), ip);
             } else {
                 let open = [0., -0.31, -0.06, 0.08, 0.34][d];
                 let flexion = ease(0.0, 1.32, x);
@@ -177,6 +176,11 @@ impl Skeleton {
         }
         let base = out;
         for (d, &w) in weights.iter().enumerate() {
+            let w = if d == 0 {
+                crate::thumb::attachment(p, w)
+            } else {
+                w
+            };
             if w < 0.00001 {
                 continue;
             }
@@ -204,9 +208,14 @@ impl Skeleton {
             }
             // Rotate partially attached tissue about the same joint.
             let center = f.joint[0];
+            let anchor = if d == 0 {
+                center - self.wrist * crate::thumb::glide(self.opposition) * b.scale
+            } else {
+                center
+            };
             let relative = f.rot[0] * self.wrist.inverse();
-            let arc = center + Q::IDENTITY.slerp(relative, w) * (base - center);
-            let full = center + relative * (base - center);
+            let arc = anchor.lerp(center, w) + Q::IDENTITY.slerp(relative, w) * (base - anchor);
+            let full = center + relative * (base - anchor);
             out += arc - base + (v - full) * w;
         }
         out

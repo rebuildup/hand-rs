@@ -32,7 +32,7 @@ fn reach(rig: &mut Skeleton, d: usize, goal: V) {
     let wrist = rig.wrist;
     let chain = |a: f64| {
         let p = Q::from_axis_angle(hinge(d, 1), a);
-        let q = p * Q::from_axis_angle(hinge(d, 2), a * if d == 0 { 0.29 } else { 0.52 });
+        let q = p * Q::from_axis_angle(hinge(d, 2), a * if d == 0 { 0.41 } else { 0.52 });
         (
             rest[1] - rest[0] + p * (rest[2] - rest[1]) + q * (rest[3] - rest[2]),
             p,
@@ -56,7 +56,7 @@ fn reach(rig: &mut Skeleton, d: usize, goal: V) {
         .normalize();
     let pole = (wrist
         * match d {
-            0 => V::new(1., -0.2, 0.27),
+            0 => V::new(1., -0.29, 0.46),
             1 => V::new(0.42, 1., -0.11),
             _ => V::new(-0.04, 1., -0.23),
         })
@@ -229,8 +229,10 @@ impl Trial {
         let mut pose = State::default();
         if self.drop_at.is_none() {
             pose.active.roll = crate::regrip::roll(time) / 1.32;
+            pose.active.wrist = -0.212 * ease(1., 13., time) * (1. - ease(13., 27., time));
         }
-        pose.active.opposition = 0.65;
+        pose.active.opposition =
+            0.77 + 0.09 * ease(0., 13., time) * (1. - ease(26., 43., time)) + 0.09 * walk;
         pose.active.spread = -0.55;
         pose.angles[2] = [0.67, 0.63, 0.29];
         pose.angles[3] = [

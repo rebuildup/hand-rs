@@ -16,6 +16,7 @@ struct Player {
     input: Drive,
     last_tick: u32,
     with_pen: bool,
+    opposition: f64,
 }
 fn settled() -> State {
     let mut s = State::default();
@@ -40,6 +41,7 @@ impl Default for Player {
             input: Drive::default(),
             last_tick: 0,
             with_pen: false,
+            opposition: 0.,
         }
     }
 }
@@ -104,14 +106,16 @@ pub extern "C" fn control(channel: usize, value: f64) -> i32 {
 /// Mode 2: advance the manually driven model by the requested number of ticks.
 #[no_mangle]
 pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
-    if mode > 3 || tick > 14400 {
+    if mode > 4 || tick > 14400 {
         return std::ptr::null();
     }
     P.with(|p| {
         let p = &mut *p.borrow_mut();
         p.last_tick = tick;
         p.with_pen = mode == 1;
-        let points = if mode == 3 {
+        let points = if mode == 4 {
+            p.skin.deform(&gestures::opposition(tick as f64 / 2400.))
+        } else if mode == 3 {
             p.skin.deform(&gestures::pose(tick as f64 / 2400.))
         } else if mode == 1 {
             let t = &mut p.trial;
@@ -136,13 +140,16 @@ pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
         for v in [p.trial.barrel(), p.trial.rod.axis] {
             p.data.extend(v.as_vec3().to_array());
         }
-        let rig = if mode == 3 {
+        let rig = if mode == 4 {
+            gestures::opposition(p.last_tick as f64 / 2400.)
+        } else if mode == 3 {
             gestures::pose(p.last_tick as f64 / 2400.)
         } else if mode == 1 {
             p.trial.skeleton()
         } else {
             Skeleton::new(p.body, &p.state)
         };
+        p.opposition = rig.opposition;
         let lines = anatomy::segments(&rig);
         let trial = &p.trial;
         p.data.extend(trial.rod.center.as_vec3().to_array());
@@ -181,7 +188,9 @@ pub extern "C" fn atlas_data() -> *const u8 {
 pub extern "C" fn atlas_frame(mode: u32) -> *const f32 {
     P.with(|slot| {
         let p = &mut *slot.borrow_mut();
-        let rig = if mode == 3 {
+        let rig = if mode == 4 {
+            gestures::opposition(p.last_tick as f64 / 2400.)
+        } else if mode == 3 {
             gestures::pose(p.last_tick as f64 / 2400.)
         } else if mode == 1 {
             p.trial.skeleton()
@@ -218,7 +227,7 @@ pub extern "C" fn fine_frame(strength: f64) -> *const f32 {
             .iter()
             .map(|a| V::new(a[0] as f64, a[1] as f64, a[2] as f64))
             .collect();
-        p.detailed = p.fine.deform(&cage, strength, p.body.size());
+        p.detailed = p.fine.pose(&cage, strength, p.body.size(), p.opposition);
         if p.with_pen {
             contact::fit(
                 &p.fine.faces,

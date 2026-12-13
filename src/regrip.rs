@@ -94,5 +94,53 @@ impl Trial {
         let r = self.hold(t + 0.001);
         self.rod.velocity = (r.center - l.center) * 50000.;
         self.rod.omega = g.axis.cross(r.axis - l.axis) * 50000.;
+        // Inverse dynamics for the constrained preparation and feed. Use
+        // central differences in seconds. Moment arms are scaled by 25 mm
+        // to solve force and moment residuals with comparable weights.
+        let required =
+            self.pen.mass_g * 1e-6 * ((l.center + r.center - 2. * g.center) * 1e10 + V::Z * 9810.);
+        let torque =
+            0.0012 * self.pen.inertia() * 1e10 * g.axis.cross(l.axis + r.axis - 2. * g.axis);
+        let arm = self.hits.map(|h| (h.point - g.center) / 25.);
+        let prior = self.hits.map(|h| h.force);
+        let blend = if t < 0. {
+            ease(0., -3., t)
+        } else {
+            ease(43., 46., t)
+        };
+        for _ in 0..60 {
+            let mut residual = required;
+            let mut moment = torque / 25.;
+            for (hit, lever) in self.hits.iter().zip(arm) {
+                residual -= hit.force;
+                moment -= lever.cross(hit.force);
+            }
+            for (i, hit) in self.hits.iter_mut().enumerate() {
+                let touch = g.touch[i];
+                if touch.force <= 0. {
+                    continue;
+                }
+                let proposal = hit.force
+                    + 0.11 * (residual + moment.cross(arm[i]) + 0.008 * (prior[i] - hit.force));
+                let normal = proposal
+                    .dot(touch.normal)
+                    .clamp(0.42 * touch.force, 1.85 * touch.force);
+                let tangent = proposal
+                    .reject_from_normalized(touch.normal)
+                    .clamp_length_max(0.52 * normal);
+                hit.force = normal * touch.normal + tangent;
+            }
+        }
+        for (i, hit) in self.hits.iter_mut().enumerate() {
+            let mut touch = g.touch[i];
+            if touch.force <= 0. {
+                continue;
+            }
+            let force = prior[i].lerp(hit.force, blend);
+            touch.force = force.dot(touch.normal);
+            let adjusted = touch.contact(self.rod, i);
+            self.pads[i] += touch.normal * (adjusted.compression - hit.compression);
+            *hit = crate::pen::Contact { force, ..adjusted };
+        }
     }
 }

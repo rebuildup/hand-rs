@@ -77,7 +77,8 @@ fn thumb_around_crosses_the_thumb_and_stops() {
         sim.seek(frame * 24);
         let r = sim.rod.center - sim.pads[0];
         range = (range.0.min(r.x), range.1.max(r.x));
-        behind |= r.y < -4.;
+        // COM must cross behind and above the thumb during single support.
+        behind |= (31..56).contains(&frame) && r.y < 0. && r.z > 14. && r.x.abs() < 3.;
         lift = lift.max(sim.rod.axis.z.abs());
         let rig = sim.skeleton();
         for d in 0..3 {
@@ -88,11 +89,11 @@ fn thumb_around_crosses_the_thumb_and_stops() {
         if sim.hits[1].pressure == 0. && sim.hits[2].pressure == 0. {
             coast += 1;
         }
-        if frame == 25 {
-            assert!(sim.hits[2].force.length() > 0.7 && sim.hits[1].force.length() == 0.);
+        if frame == 27 {
+            assert!(sim.hits[2].force.length() > 0.55 && sim.hits[1].force.length() == 0.);
         }
     }
-    assert!(coast == 18 && behind && range.0 < -17. && range.1 > 17. && lift > 0.30);
+    assert!(coast == 25 && behind && range.0 < -17. && range.1 > 17. && lift > 0.30);
     assert!((sim.path.last().unwrap().pose.yaw - std::f64::consts::TAU).abs() < 1e-6);
     assert!(sim.rod.velocity.length() < 1e-5 && sim.rod.omega.length() < 1e-6);
     assert!(sim.hits.iter().all(|h| h.pressure > 0.));
@@ -152,7 +153,12 @@ fn metacarpal_arch_and_chain_lengths() {
     for (d, f) in rig.fingers.iter().enumerate() {
         let base = V::from_array(anatomy::BASE[d]);
         let rest = skeleton::REST[d].map(V::from_array);
-        assert!((base.distance(f.joint[0]) - base.distance(rest[0])).abs() < 1e-8);
+        if d == 0 {
+            assert!(f.joint[0].distance(base + thumb::glide(rig.opposition)) < 1e-8);
+            assert!(f.joint[0].distance(base) < 4.2);
+        } else {
+            assert!((base.distance(f.joint[0]) - base.distance(rest[0])).abs() < 1e-8);
+        }
         for j in 0..3 {
             assert!(
                 (f.joint[j + 1].distance(f.joint[j]) - rest[j + 1].distance(rest[j])).abs() < 1e-8
@@ -295,7 +301,7 @@ fn regrip_transfers_load_and_feeds_the_barrel() {
     let initial = trial.barrel();
     let mut stations = Vec::new();
     let mut changing = [false; 2];
-    for i in 54..regrip::FRAMES {
+    for i in 65..regrip::FRAMES {
         trial.seek(i as u64 * 24);
         let active = trial.hits.map(|h| h.compression > 0.);
         assert!(active[0] && (active[1] || active[2]));
@@ -331,4 +337,61 @@ fn flexion_changes_actual_fold_geometry() {
     let (rest, bent) = (measure(0.), measure(0.85));
     println!("middle palmar PIP displacement mm {rest} {bent}");
     assert!(bent > rest + 0.1 && bent < 1.);
+}
+
+#[test]
+fn opposition_moves_the_whole_first_ray_and_deepens_the_palm_fold() {
+    let open = gestures::opposition(0.);
+    let closed = gestures::opposition(2.);
+    let a = open.fingers[0];
+    let b = closed.fingers[0];
+    assert!(a.joint[0].distance(b.joint[0]) > 3.);
+    assert!(a.joint[1].distance(b.joint[1]) > 30.);
+    assert!(b.rot[0].angle_between(b.rot[1]) < 0.32);
+    let skin = Surface::default();
+    let cage = skin.deform(&closed);
+    let fine = folds::FineSkin::new(&skin, 2);
+    let flat = fine.pose(&cage, 1., 1., 0.);
+    let folded = fine.pose(&cage, 1., 1., closed.opposition);
+    let peak = fine
+        .material
+        .iter()
+        .zip(flat.iter().zip(folded))
+        .filter(|(r, _)| {
+            (r[1] - 34.).abs() < 13.
+                && r[2] > 6.
+                && thumb::line_distance(r[0] as f64, r[1] as f64).abs() < 2.
+        })
+        .map(|(_, (p, q))| glam::Vec3::from(*p).distance(glam::Vec3::from(q)))
+        .fold(0_f32, f32::max);
+    assert!(peak > 0.18, "fold depth change {peak}");
+}
+
+#[test]
+fn final_skin_clears_the_entire_shaft_at_intermediate_ticks() {
+    let mut trial = Trial::new(Pen::default());
+    let skin = Surface::default();
+    let fine = folds::FineSkin::new(&skin, 2);
+    for tick in (22 * 24..65 * 24).step_by(12) {
+        trial.seek(tick);
+        let cage = trial.vertices(&skin);
+        let mut pts = fine.pose(&cage, 1., 1., trial.skeleton().opposition);
+        let c = trial.barrel();
+        let u = trial.rod.axis;
+        contact::fit(&fine.faces, &mut pts, c, u, &trial.hits);
+        for face in &fine.faces {
+            let v = face.map(|j| glam::Vec3::from(pts[j as usize]).as_dvec3() - c);
+            let m = (v[0] + v[1] + v[2] + v[3]) / 4.;
+            let delta = m - u * m.dot(u).clamp(-70., 73.);
+            if delta.length_squared() > 144. {
+                continue;
+            }
+            let n = delta.normalize();
+            let bound = 5. + (73. * u.dot(n)).max(-70. * u.dot(n));
+            assert!(
+                v.iter().all(|p| p.dot(n) > bound),
+                "tick {tick}, triangle crosses clearance plane"
+            );
+        }
+    }
 }

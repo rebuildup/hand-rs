@@ -77,6 +77,7 @@ struct Fold {
     fixed: f64,
     inside: f64,
     outside: f64,
+    thenar: f64,
 }
 fn trench(t: f64, w: f64) -> f64 {
     let a = t / w;
@@ -101,10 +102,13 @@ fn map(p: V, n: V) -> Fold {
         let mid = trench(y - 62. - 0.34 * x + 0.003 * x * x, 1.38)
             * ease(-34., -14., x)
             * ease(39., 28., x);
-        let thenar = trench(x - 4. - 0.017 * (y - 41.).powi(2) + 0.19 * (y - 41.), 1.55)
-            * ease(7., 24., y)
-            * ease(82., 62., y);
-        let shape = palm * (0.54 * wrist + 0.74 * cross + 0.65 * mid + 0.66 * thenar);
+        let t = crate::thumb::line_distance(x, y);
+        let edge = ease(6., 23., y) * ease(84., 65., y) * palm;
+        f.thenar = edge
+            * (trench(t, 1.34)
+                + 0.32 * trench(t + 3.6 + 0.027 * (y - 42.), 1.05) * ease(20., 48., y));
+        f.fixed += 0.19 * f.thenar;
+        let shape = palm * (0.54 * wrist + 0.74 * cross + 0.65 * mid);
         f.fixed += 0.45 * shape;
         f.inside += 0.55 * shape;
     }
@@ -205,13 +209,19 @@ impl FineSkin {
         }
     }
     pub fn deform(&self, cage: &[V], strength: f64, scale: f64) -> Vec<[f32; 3]> {
+        self.pose(cage, strength, scale, 0.)
+    }
+    pub fn pose(&self, cage: &[V], strength: f64, scale: f64, opposition: f64) -> Vec<[f32; 3]> {
         assert_eq!(cage.len(), self.rest.len());
         let mut p: Vec<_> = cage.iter().map(|v| v.extend(0.)).collect();
         let mut total = vec![0.; cage.len()];
         for &[i, j, _, _] in &self.levels[0].edges {
             let r = self.rest[i] - self.rest[j];
             let dir = r.normalize_or_zero();
-            let w = 0.12 + dir.y.powi(2);
+            let first = self.rest[i];
+            let thumb = ease(-10., 4., crate::thumb::line_distance(first.x, first.y))
+                * ease(90., 62., first.y);
+            let w = 0.12 + (1. - thumb) * dir.y.powi(2) + thumb * dir.x.powi(2);
             let strain = 1. - cage[i].distance(cage[j]) / (scale * r.length());
             for k in [i, j] {
                 p[k].w += w * strain;
@@ -231,7 +241,9 @@ impl FineSkin {
             .map(|((q, n), f)| {
                 let h = f.fixed
                     + strength
-                        * (f.inside * ease(-0.035, 0.26, q.w) + f.outside * ease(-0.25, 0.08, q.w));
+                        * (f.thenar * (0.52 * opposition + 0.35 * ease(-0.04, 0.20, q.w))
+                            + f.inside * ease(-0.035, 0.26, q.w)
+                            + f.outside * ease(-0.25, 0.08, q.w));
                 (q.truncate() + scale * n.normalize_or_zero() * h)
                     .as_vec3()
                     .to_array()

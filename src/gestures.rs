@@ -26,3 +26,19 @@ pub fn pose(seconds: f64) -> Skeleton {
     }
     Skeleton::new(Body::default(), &pose)
 }
+/// Palm view with the fingers held nearly open. Isolate basal rotation.
+pub fn opposition(seconds: f64) -> Skeleton {
+    let a = crate::ease(0.3, 1.85, seconds) * (1. - crate::ease(2.35, 3.95, seconds));
+    let mut pose = State::default();
+    pose.active.opposition = 0.03 + 0.93 * a;
+    pose.active.spread = 0.13 - 0.28 * a;
+    pose.angles[0] = [0.31 * a, 0.31 * a, 0.18 * a];
+    for (d, f) in pose.angles.iter_mut().enumerate().skip(1) {
+        *f = [
+            0.03 + 0.045 * d as f64 * a,
+            0.10 + 0.053 * d as f64 * a,
+            0.06 + 0.04 * a,
+        ];
+    }
+    Skeleton::new(Body::default(), &pose)
+}

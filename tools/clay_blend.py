@@ -29,7 +29,7 @@ def obj(name,data):
     return o
 def mesh(name,v,faces,luma):
     m=bpy.data.meshes.new(name)
-    m.from_pydata(v.tolist(),[],faces.tolist())
+    m.from_pydata(v.tolist(),[],list(faces))
     m.update()
     for f in m.polygons:f.use_smooth=True
     mat=bpy.data.materials.new(name)
@@ -51,11 +51,11 @@ keys.eval_time=(len(p)-1)*10.
 keys.keyframe_insert('eval_time',frame=len(p))
 for curve in keys.animation_data.action.fcurves:
     for point in curve.keyframe_points:point.interpolation='LINEAR'
-profile=[(-74,.05),(-67,4.9),(-66,5),(0,5),(.1,4.96),(.3,5),(71,5),(73,4.6),(74,.05)]
+profile=[(-74,.1),(-67,4.85),(-66,5),(0,5),(.1,4.96),(.3,5),(71,5),(73,4.6),(74,.05)]
 m=48
 vertices=np.array([[r*math.cos(i*math.tau/m),r*math.sin(i*math.tau/m),z] for z,r in profile for i in range(m)])
 quads=np.array([[m*j+i,m*j+(i+1)%m,m*j+m+(i+1)%m,m*j+m+i] for j in range(len(profile)-1) for i in range(m)])
-pen=mesh('Pen',vertices*.01,quads,.08)
+pen=mesh('Pen',vertices*.01,quads.tolist()+[list(reversed(range(m))),list(range(len(vertices)-m,len(vertices)))],.08)
 pen.data.materials.append(bpy.data.materials.new('Barrel'))
 pen.data.materials[1].diffuse_color=(.34,.34,.34,1.)
 for f in list(pen.data.polygons)[4*m:]:f.material_index=1
@@ -68,15 +68,15 @@ for i,v in enumerate(rods,1):
     prior=rot
     pen.rotation_quaternion=rot
     for prop in ('location','rotation_quaternion'):pen.keyframe_insert(prop,frame=i)
-f=Vector((.80,-.535,.30)).normalized()
+f=Vector((.68,-.51,.52)).normalized()
 u=f.cross(Vector((1,0,0))).normalized()
 a=u.cross(f)
-c=math.cos(.705);d=math.sin(.705)
+c=math.cos(.68);d=math.sin(.68)
 cam=obj('Reference',bpy.data.cameras.new('Ortho'))
 cam.data.type='ORTHO'
 cam.data.ortho_scale=2.18
 cam.rotation_euler=Matrix((a*c-u*d,a*d+u*c,f)).transposed().to_euler()
-cam.location=Vector((.16,.76,.36))+f*4
+cam.location=Vector((.22,.93,.41))+f*4
 s.camera=cam
 for i,(v,power) in enumerate([((1,-1,4),220),((2,3,-1),85)]):
     o=obj('Softbox',bpy.data.lights.new(str(i),'AREA'))
@@ -84,7 +84,7 @@ for i,(v,power) in enumerate([((1,-1,4),220),((2,3,-1),85)]):
     o.data.size=2.8
     o.location=v
     o.rotation_euler=(Vector((0,1,0))-o.location).to_track_quat('-Z','Y').to_euler()
-for name,i in [('Impulse',23),('Catch',55),('Regrip',96),('Settle',159)]:s.timeline_markers.new(name,frame=i)
+for name,i in [('Impulse',23),('Catch',66),('Regrip',107),('Settle',170)]:s.timeline_markers.new(name,frame=i)
 for area in bpy.context.screen.areas:
     if area.type=='VIEW_3D':
         area.spaces.active.region_3d.view_perspective='CAMERA'

@@ -108,13 +108,13 @@ screen=ctx.simple_framebuffer((width,H))
 def draw(i):
     target.use();ctx.viewport=(0,0,W,H);target.clear();ctx.enable(gl.DEPTH_TEST)
     if rod is not None:
-        f=np.array([.80,-.535,.30]);f/=np.linalg.norm(f)
+        f=np.array([.68,-.51,.52]);f/=np.linalg.norm(f)
         u=np.cross(f,[1.,0.,0.]);u/=np.linalg.norm(u)
         a=np.cross(u,f)
-        r=.705
+        r=.68
         right=a*np.cos(r)-u*np.sin(r)
         up=a*np.sin(r)+u*np.cos(r)
-        center=(16.,76.,36.)
+        center=(22.,93.,41.)
     else:
         right=np.array([1.,0.,0.])
         up=np.array([0.,1.,0.])
@@ -124,6 +124,7 @@ def draw(i):
     rad=args.view
     right,front=right*np.cos(rad)-front*np.sin(rad),front*np.cos(rad)+right*np.sin(rad)
     view=np.stack([right,np.cross(front,right),front])
+    if args.path.name=="thumb":center=(25.,57.,21.)
     if args.close:center=(14.,133.,23.)
     prog['center']=center;prog['view'].write(view.T.astype('f').tobytes())
     prog['span']=post['span']=args.span;post['aspect']=1.

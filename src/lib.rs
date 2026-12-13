@@ -23,3 +23,4 @@ pub use throw::Pen;
 pub mod contact;
 pub mod folds;
 pub mod gestures;
+pub mod thumb;
