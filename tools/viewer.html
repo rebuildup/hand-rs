@@ -1,0 +1,147 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Blender Studio and contributors • Human Base Meshes 1.4.1 • CC0.
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+-->
+<title>Hand Motion · Study 01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#12151a;color:#ecebe6;font:14px system-ui,sans-serif}
+body{display:grid;grid-template-columns:1fr 290px;min-height:100dvh}main{position:relative;min-height:550px;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#343e49,#14191e 78%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}aside{padding:32px 24px;background:#191c21}
+header{position:absolute;left:5%;top:5%;pointer-events:none}h1{font-size:clamp(24px,4vw,56px);letter-spacing:-.045em;font-weight:540;margin:4px 0}small,output,time{font:12px monospace;color:#d1d3d6;letter-spacing:.05em}
+header small{color:#ffad73}footer{position:absolute;left:5%;bottom:5%;width:90%}button,select{font:inherit;color:inherit;background:#2a2e35;padding:10px;border-radius:6px;border:0;cursor:pointer}button:hover,select:hover{background:#393e45}button:focus-visible,select:focus-visible{outline:2px solid #fcaa77}
+fieldset{margin:0;border:0;padding:0}select{width:100%;margin:12px 0 16px}label{display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}input{width:100%;accent-color:#ffac72;grid-column:1/-1;margin:0;cursor:pointer}
+#timeline{display:flex;align-items:center;gap:16px;margin-top:18px}#timeline button{min-width:72px}time{white-space:nowrap}p{font-size:13px;line-height:1.85;color:#b8bfc8}b{font-weight:530}
+@media(max-width:760px){body{grid-template-columns:1fr}main{height:56dvh;min-height:355px}aside{padding:18px 24px}footer small{font-size:10px}#timeline{margin-top:10px;gap:8px}#timeline button{min-width:52px}}
+</style>
+<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>01 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
+<footer><small>ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small><div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time></div></footer></main>
+<aside><small>PERFORMANCE</small>
+<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>ペンの回転</option><option>手動操作</option></select>
+<fieldset id="controls"></fieldset><p id="about"></p><button id="again">初期値に戻す</button></aside>
+<script>
+(async()=>{
+const $=s=>document.querySelector(s), canvas=$('canvas'), g=canvas.getContext('webgl2',{antialias:true});
+if(!g)throw Error('WebGL 2 が必要です。');
+const e=(await WebAssembly.instantiate(Uint8Array.from(atob('WASM_HERE'),c=>c.charCodeAt(0)))).instance.exports;
+const n=e.count(),k=e.quads(), ptr=e.faces(), quads=new Uint32Array(e.memory.buffer,ptr,k*4).slice();
+const prog=g.createProgram();
+function shader(type,src){const s=g.createShader(type);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(prog,s)}
+shader(g.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 v;
+layout(location=1) in vec3 normal;
+layout(location=2) in float pigment;
+uniform vec4 lens;
+uniform vec3 center;
+out vec3 N;out float m;
+vec3 rotate(vec3 p){
+float c=cos(lens.x),s=sin(lens.x),a=cos(lens.y),b=sin(lens.y);
+vec3 q=vec3(p.y,-p.x,p.z);
+vec3 r=vec3(q.x*c+q.z*s,q.y,q.z*c-q.x*s);
+return vec3(r.x,r.y*a+r.z*b,r.z*a-r.y*b);}
+void main(){vec3 pos=rotate(v-center);gl_Position=vec4(pos.xy*lens.zw,-pos.z*.001,1);N=rotate(normal);m=pigment;}`);
+shader(g.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec3 N;in float m;out vec4 color;
+void main(){vec3 n=normalize(N);vec3 light=normalize(vec3(-.45,.78,.47));float diff=max(0.,dot(light,n)*.64+.38);
+vec3 base=m<.5?vec3(.81,.43,.29):m<1.5?vec3(.055,.082,.11):vec3(1.,.20,.025);
+float rim=pow(1.-max(0.,n.z),3.);
+float spec=pow(max(0.,dot(n,normalize(light+vec3(0,0,1)))),m<.5?22.:60.);
+vec3 lit=base*(.12+.88*diff)+vec3(.19,.24,.3)*rim+vec3(spec*(m<.5?.12:.8));
+color=vec4(pow(lit,vec3(.4545)),1);}`);
+g.linkProgram(prog);if(!g.getProgramParameter(prog,g.LINK_STATUS))throw Error(g.getProgramInfoLog(prog));g.useProgram(prog);g.enable(g.DEPTH_TEST);
+const stride=24, xyz=new Float32Array((n+stride*4)*3), norms=new Float32Array(xyz.length),colors=new Float32Array(xyz.length/3);
+const indices=[];
+function quad(a,b,c,d){indices.push(a,b,c,c,d,a)}
+for(let j=0;j<quads.length;j+=4)quad(...quads.slice(j,j+4));
+for(let i=0;i<stride;i++){for(let j=0;j<3;j++){let a=n+i+j*stride,b=n+(i+1)%stride+j*stride;quad(a,b,b+stride,a+stride);colors[a]=j?1:2;colors[a+stride]=1;}}
+g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),g.STATIC_DRAW);
+const buffers=[xyz,norms,colors].map((a,i)=>{let b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,a,g.DYNAMIC_DRAW);g.vertexAttribPointer(i,i==2?1:3,g.FLOAT,false,0,0);g.enableVertexAttribArray(i);return b});
+const lens=g.getUniformLocation(prog,'lens'),center=g.getUniformLocation(prog,'center');
+let mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.4,stroke=.05,close=.56;
+const home=()=>{yaw=mode==1?.28:3.03;pitch=mode==1?-.45:-.19;zoom=1};
+function draw(dt){
+ let p=e.frame(mode,mode==2?Math.round(dt*2400):Math.floor(tick));
+ let pose=new Float32Array(e.memory.buffer,p,n*3+6);
+ xyz.set(pose.subarray(0,n*3));norms.fill(0);
+ for(let j=0;j<k*6;j+=3){
+  let i=3*indices[j],b=3*indices[j+1],c=3*indices[j+2];
+  let x=xyz[b]-xyz[i],y=xyz[b+1]-xyz[i+1],z=xyz[b+2]-xyz[i+2],u=xyz[c]-xyz[i],v=xyz[c+1]-xyz[i+1],w=xyz[c+2]-xyz[i+2];
+  for(let l of [i,b,c]){norms[l]+=y*w-z*v;norms[l+1]+=z*u-x*w;norms[l+2]+=x*v-y*u;}
+ }
+ if(mode==1){
+  let [x,y,z,u,v,w]=pose.slice(3*n);let r=Math.hypot(u,v)||1;
+  for(let i=0;i<stride;i++){
+   let a=i*2*Math.PI/stride,s=Math.sin(a),c=Math.cos(a);
+   let dx=(v*c+u*w*s)/r,dy=(-u*c+v*w*s)/r,dz=-r*s;
+   for(let j=0;j<4;j++){let h=[-74,-62,65,74][j],rad=j==3?.7:5;
+    let q=(n+j*stride+i)*3;
+    xyz.set([x+u*h+dx*rad,y+v*h+dy*rad,z+w*h+dz*rad],q);norms.set([dx,dy,dz],q)}
+  }
+ }
+ let w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(devicePixelRatio,2);
+ if(canvas.width!=Math.round(w*d)||canvas.height!=Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
+ g.viewport(0,0,canvas.width,canvas.height);
+ let z=zoom*Math.min(w/(mode==1?365:470),h/350);
+ g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,0,mode==1?65:3,mode==1?44:0);
+ [xyz,norms].forEach((a,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);g.bufferSubData(g.ARRAY_BUFFER,0,a)});
+ g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.drawElements(g.TRIANGLES,mode==1?indices.length:k*6,g.UNSIGNED_SHORT,0);
+}
+let drag;canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*.008;pitch+=(e.clientY-drag[1])*.008;drag=[e.clientX,e.clientY]}};
+canvas.onlostpointercapture=()=>drag=null;canvas.ondblclick=home;
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(3,Math.max(.5,zoom*Math.exp(-e.deltaY*.001)))};
+const seek=$('#seek'),play=$('#play');
+function animate(v){playing=v;play.textContent=v?'停止':'再生'}
+function slider(name,value,min,max,step,set){
+ const label=document.createElement('label');label.innerHTML='<b>'+name+'</b><output></output><input type="range">';
+ const input=label.querySelector('input'),out=label.querySelector('output');
+ Object.assign(input,{min,max,step,value});out.value=value;
+ input.oninput=()=>{out.value=input.value;set(Number(input.value))};$('#controls').append(label);
+}
+function reset(){
+ mode=$('#mode').selectedIndex;tick=0;stroke=.05;close=.56;speed=mode==1?.4:1;
+ e.reset(1,0,stroke,close);home();animate(true);seek.max=mode==1?3359:14399;
+ $('#timeline').style.display=mode==2?'none':'flex';$('#controls').innerHTML='';
+ if(mode!=2)slider('再生速度 ×',speed,.1,1.5,.05,v=>speed=v);
+ if(mode==1){
+   const restart=()=>{e.reset(1,0,stroke,close);tick=0;animate(true)};
+   slider('弾く時間（ms）',50,30,80,1,v=>{stroke=v/1000;restart()});
+   slider('受ける時刻（ms）',560,450,700,1,v=>{close=v/1000;restart()});
+ }
+ if(mode==2)['手首','前腕の回旋','指の開き','親指の対立','力み','親指','人差し指','中指','薬指','小指'].forEach((name,j)=>slider(name,0,j===4||j===3?0:-.4,1,.01,v=>e.control(j,v)));
+ $('#about').textContent=['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','初期値は一回転。受ける時刻を 500 ms に変えると半回転で止まります。姿勢によってはペンが落ちます。','各値は筋群への指令です。指の値をゼロにしたまま手首を反らすと、連動が見えます。'][mode];
+}
+play.onclick=()=>animate(!playing);$('#mode').onchange=reset;$('#again').onclick=reset;
+seek.oninput=()=>{tick=+seek.value;animate(false)};
+reset();
+function step(now){
+ const dt=Math.min(.06,(now-last)/1000);last=now;
+ if(playing&&mode!=2)tick=(tick+dt*2400*speed)%(+seek.max+1);
+ seek.value=tick;$('time').textContent=(tick/2400).toFixed(3)+' s';
+ draw(dt);requestAnimationFrame(step)
+}
+requestAnimationFrame(step);
+})().catch(e=>{document.querySelector('#about').textContent=String(e);console.error(e)});
+</script></html>

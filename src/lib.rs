@@ -1,0 +1,16 @@
+//! Animation-scale reduced model. Right hand: +Y distal, +Z palmar, +X radial.
+//! Public positions in mm, angles in radians, forces in N and time in seconds.
+pub mod motion;
+pub mod pen;
+pub mod skeleton;
+pub mod surface;
+mod wasm;
+pub use glam::{DQuat as Q, DVec3 as V};
+pub use motion::{Body, Drive, State, DT};
+pub use skeleton::Skeleton;
+pub use surface::Surface;
+pub(crate) fn ease(a: f64, b: f64, x: f64) -> f64 {
+    let t = ((x - a) / (b - a)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+pub mod trick;

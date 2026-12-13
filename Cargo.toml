@@ -1,0 +1,14 @@
+[package]
+name = "hand-motion"
+version = "0.1.0"
+edition = "2021"
+description = "Forearm, digit and contact dynamics for animation"
+
+[lib]
+crate-type = ["rlib","cdylib"]
+
+[dependencies]
+glam = { version="0.30", default-features=false, features=["std"] }
+
+[profile.release]
+lto = "thin"
