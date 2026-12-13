@@ -24,7 +24,7 @@ pub struct Trial {
     pub pads: [V; 3],
     pub released: bool,
 }
-fn reach(rig: &mut Skeleton, d: usize, goal: V) {
+pub(crate) fn reach(rig: &mut Skeleton, d: usize, goal: V) {
     let f = &mut rig.fingers[d];
     let rest = REST[d].map(V::from_array);
     let v = goal - f.joint[0];
@@ -254,12 +254,61 @@ impl Trial {
     /// Lateral compression of the finger pulp around a cylindrical shaft.
     /// Retain a finite patch at the actual contact, with a load-dependent area.
     pub fn vertices(&self, skin: &Surface) -> Vec<V> {
-        let mut pts = skin.deform(&self.skeleton());
+        let rig = self.skeleton();
         if self.released {
-            return pts;
+            return skin.deform(&rig);
         }
+        ContactPose {
+            rod: self.rod,
+            barrel: self.barrel(),
+            pads: self.pads,
+            hits: self.hits,
+        }
+        .vertices(skin, &rig)
+    }
+    pub fn barrel(&self) -> V {
+        self.rod.center - self.pen.balance_mm * self.rod.axis
+    }
+}
+
+/// Wrench exerted by the barrel on one digit, in the world frame.
+/// Moments are about the three successive joint centres, in N mm.
+/// This is the external load alone, excluding finger inertia and passive torques.
+#[derive(Clone, Copy, Debug)]
+pub struct DigitLoad {
+    pub point: V,
+    pub force: V,
+    pub moments: [V; 3],
+}
+
+impl Trial {
+    pub fn reactions(&self) -> [DigitLoad; 3] {
+        let hand = self.skeleton();
+        std::array::from_fn(|i| {
+            let contact = self.hits[i];
+            let force = -contact.force;
+            DigitLoad {
+                point: contact.point,
+                force,
+                moments: std::array::from_fn(|joint| {
+                    (contact.point - hand.fingers[i].joint[joint]).cross(force)
+                }),
+            }
+        })
+    }
+}
+
+pub(crate) struct ContactPose {
+    pub rod: Rod,
+    pub barrel: V,
+    pub pads: [V; 3],
+    pub hits: [Contact; 3],
+}
+impl ContactPose {
+    pub fn vertices(&self, skin: &Surface, rig: &Skeleton) -> Vec<V> {
+        let mut pts = skin.deform(rig);
         let axis = self.rod.axis;
-        let barrel = self.barrel();
+        let barrel = self.barrel;
         let radial = |p: V| {
             let v = p - barrel;
             v - axis * v.dot(axis).clamp(-73., 73.)
@@ -372,35 +421,5 @@ impl Trial {
             crate::strain::limit(&skin.faces, &skin.rest, &mut pts, 1.);
         }
         pts
-    }
-    pub fn barrel(&self) -> V {
-        self.rod.center - self.pen.balance_mm * self.rod.axis
-    }
-}
-
-/// Wrench exerted by the barrel on one digit, in the world frame.
-/// Moments are about the three successive joint centres, in N mm.
-/// This is the external load alone, excluding finger inertia and passive torques.
-#[derive(Clone, Copy, Debug)]
-pub struct DigitLoad {
-    pub point: V,
-    pub force: V,
-    pub moments: [V; 3],
-}
-
-impl Trial {
-    pub fn reactions(&self) -> [DigitLoad; 3] {
-        let hand = self.skeleton();
-        std::array::from_fn(|i| {
-            let contact = self.hits[i];
-            let force = -contact.force;
-            DigitLoad {
-                point: contact.point,
-                force,
-                moments: std::array::from_fn(|joint| {
-                    (contact.point - hand.fingers[i].joint[joint]).cross(force)
-                }),
-            }
-        })
     }
 }
