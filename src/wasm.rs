@@ -436,3 +436,22 @@ pub extern "C" fn typing_strike(index: u32) -> u32 {
         .get(index as usize)
         .map_or(typing_ticks() + 1, |s| (s.time * 2400.).round() as u32)
 }
+
+/// Absolute-time scene. Header: [focus XYZ, span, yaw, pitch, 5 activation weights,
+/// prop vertex count]. Then fine_count XYZ points, then triangle soup (XYZ, RGB24).
+#[no_mangle]
+pub extern "C" fn study_frame(id: u32, tick: u32, strength: f64) -> *const f32 {
+    if id as usize >= studies::TITLES.len()
+        || tick as f64 > studies::DURATION * 2400.
+        || !(0.0..=1.5).contains(&strength)
+    {
+        return std::ptr::null();
+    }
+    P.with(|p| {
+        let p = &mut *p.borrow_mut();
+        let s =
+            studies::Scene::sample(id as usize, tick as f64 / 2400., &p.skin, &p.fine, strength);
+        s.encode(&mut p.pair);
+        p.pair.as_ptr()
+    })
+}
