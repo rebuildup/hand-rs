@@ -1,10 +1,7 @@
 //! One independent simulation per WebAssembly instance. Returned pointers borrow
 //! linear memory until the next export call. No host allocation is required.
 #![cfg(target_arch = "wasm32")]
-use crate::{
-    trick::{Timing, Trial},
-    *,
-};
+use crate::{trick::Trial, *};
 use std::cell::RefCell;
 struct Player {
     body: Body,
@@ -27,7 +24,7 @@ impl Default for Player {
         Self {
             body: Body::default(),
             state: settled(),
-            trial: Trial::new(Timing::default()),
+            trial: Trial::new(Pen::default()),
             skin: Surface::default(),
             data: Vec::new(),
             input: Drive::default(),
@@ -48,11 +45,14 @@ pub extern "C" fn faces() -> *const u32 {
     P.with(|p| p.borrow().skin.faces.as_ptr().cast())
 }
 #[no_mangle]
-pub extern "C" fn reset(size: f64, build: f64, stroke: f64, close: f64) -> i32 {
+pub extern "C" fn reset(size: f64, build: f64, mass: f64, balance: f64, middle: f64) -> i32 {
     let Some(body) = Body::new(size, build) else {
         return 0;
     };
-    if !(0.025..=0.085).contains(&stroke) || !(0.40..=0.85).contains(&close) {
+    if !(5.0..=32.0).contains(&mass)
+        || !(-18.0..=18.0).contains(&balance)
+        || !(0.0..=2.0).contains(&middle)
+    {
         return 0;
     }
     P.with(|p| {
@@ -60,10 +60,10 @@ pub extern "C" fn reset(size: f64, build: f64, stroke: f64, close: f64) -> i32 {
         p.body = body;
         p.state = settled();
         p.input = Drive::default();
-        p.trial = Trial::new(Timing {
-            stroke,
-            close,
-            ..Timing::default()
+        p.trial = Trial::new(Pen {
+            mass_g: mass,
+            balance_mm: balance,
+            middle_gain: middle,
         });
     });
     1
@@ -99,12 +99,7 @@ pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
         let p = &mut *p.borrow_mut();
         let points = if mode == 1 {
             let t = &mut p.trial;
-            if t.tick > tick as u64 {
-                *t = Trial::new(t.timing)
-            }
-            while t.tick < (tick as u64) {
-                t.step();
-            }
+            t.seek(tick as u64);
             t.vertices(&p.skin)
         } else {
             if mode == 0 {
@@ -122,8 +117,38 @@ pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
         for v in points {
             p.data.extend(v.as_vec3().to_array());
         }
-        for v in [p.trial.rod.center, p.trial.rod.axis] {
+        for v in [p.trial.barrel(), p.trial.rod.axis] {
             p.data.extend(v.as_vec3().to_array());
+        }
+        let rig = if mode == 1 {
+            p.trial.skeleton()
+        } else {
+            Skeleton::new(p.body, &p.state)
+        };
+        let lines = anatomy::segments(&rig);
+        let trial = &p.trial;
+        p.data.extend(trial.rod.center.as_vec3().to_array());
+        p.data.push(trial.released as u8 as f32);
+        for h in trial.hits {
+            p.data
+                .extend([h.force.length() as f32, (h.pressure * 0.001) as f32]);
+            p.data.extend(h.point.as_vec3().to_array());
+        }
+        p.data.push(lines.len() as f32);
+        p.data.extend(lines.into_iter().flatten());
+        // Draw the past centre-of-mass track only while the grip is valid.
+        if mode == 1 && !trial.released {
+            let n = (tick as usize / throw::TICKS)
+                .saturating_sub(throw::START)
+                .min(throw::N);
+            p.data.push((n + 2) as f32);
+            for sample in &trial.path[..=n] {
+                p.data
+                    .extend(sample.pose.rod(trial.pen).center.as_vec3().to_array());
+            }
+            p.data.extend(trial.rod.center.as_vec3().to_array());
+        } else {
+            p.data.push(0.);
         }
         p.data.as_ptr()
     })

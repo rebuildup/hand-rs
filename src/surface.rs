@@ -48,6 +48,7 @@ impl Surface {
     pub fn deform(&self, s: &Skeleton) -> Vec<V> {
         let mut points: Vec<V> = self.rest.iter().map(|v| s.map(v.p, &v.weights)).collect();
         crate::strain::relax(&self.patches, &mut points, &self.rest, s);
+        crate::anatomy::landmarks(s, &self.rest, &mut points);
         crate::strain::limit(&self.faces, &self.rest, &mut points, s.body.size());
         points
     }

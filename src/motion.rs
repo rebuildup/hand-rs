@@ -43,6 +43,7 @@ pub struct State {
     pub tick: u64,
     pub angles: [[f64; 3]; 5],
     pub velocity: [[f64; 3]; 5],
+    pub tendons: [crate::anatomy::Tendons; 5],
     pub tension: [[f64; 2]; 5],
     pub active: Drive,
 }
@@ -76,7 +77,17 @@ impl State {
             let k = 0.27 + 0.11 * a.effort;
             let flex = gain * (preload + k * stretch).max(0.);
             let ext = gain * (preload - k * stretch).max(0.);
-            self.tension[d] = [flex, ext];
+            let cables = if thumb {
+                crate::anatomy::Tendons {
+                    deep: flex,
+                    extensor: ext,
+                    ..Default::default()
+                }
+            } else {
+                crate::anatomy::Tendons::force(q[d], a.curl[d], a.wrist, a.effort, gain)
+            };
+            self.tendons[d] = cables;
+            self.tension[d] = [cables.deep + cables.superficial, cables.extensor];
             for j in 0..3 {
                 follow(&mut a.fine[d][j], input.fine[d][j], r);
                 let x = q[d][j];
@@ -101,9 +112,12 @@ impl State {
                 let inertia = [0.047, 0.022, 0.012][j] * body.scale.powi(5);
                 let damping =
                     1.65 * (inertia * (stiffness + k * moment[j] * moment[j] * gain)).sqrt();
-                let torque = body.scale * (moment[j] * (flex - ext) + local + link)
-                    + external[d][j]
-                    - damping * v;
+                let muscle = if thumb {
+                    moment[j] * (flex - ext)
+                } else {
+                    cables.torque(j)
+                };
+                let torque = body.scale * (muscle + local + link) + external[d][j] - damping * v;
                 let vel = v + DT * torque / inertia;
                 let next = x + vel * DT;
                 let min = if thumb {

@@ -66,37 +66,104 @@ fn no_ghost_contact() {
     assert_eq!(rod.omega, V::ZERO);
     assert!((rod.velocity.z + 9810. * DT).abs() < 1e-9);
 }
-fn turn(close: f64) -> (f64, usize) {
-    let mut sim = Trial::new(Timing {
-        close,
-        ..Timing::default()
-    });
-    let mut a = 0.;
-    let mut held = 0;
-    for _ in 0..3360 {
-        let prev = sim.rod.axis;
-        sim.step();
-        let current = sim.rod.axis;
-        a += prev.cross(current).z.atan2(prev.dot(current));
+#[test]
+fn thumb_around_crosses_the_thumb_and_stops() {
+    let mut sim = Trial::new(Pen::default());
+    let mut range = (0f64, 0f64);
+    let mut coast = 0;
+    let mut behind = false;
+    let mut lift = 0f64;
+    for frame in 0..84 {
+        sim.seek(frame * 24);
+        let r = sim.rod.center - sim.pads[0];
+        range = (range.0.min(r.x), range.1.max(r.x));
+        behind |= r.y < -4.;
+        lift = lift.max(sim.rod.axis.z.abs());
         let rig = sim.skeleton();
-        for d in 1..3 {
-            assert!(rig.fingers[d].joint[3].distance(sim.pads[d].pos) < 1e-5);
+        for d in 0..3 {
+            assert!(rig.fingers[d].joint[3].distance(sim.pads[d]) < 1e-5);
         }
-        if sim.hits.iter().all(|h| h.pressure > 0.) && sim.rod.omega.length() < 0.5 {
-            held += 1;
-        } else {
-            held = 0;
+        assert!(!sim.released);
+        assert!(sim.hits[0].pressure > 0.);
+        if sim.hits[1].pressure == 0. && sim.hits[2].pressure == 0. {
+            coast += 1;
+        }
+        if frame == 25 {
+            assert!(sim.hits[2].force.length() > 0.7 && sim.hits[1].force.length() == 0.);
         }
     }
-    (a, held)
+    assert!(coast == 18 && behind && range.0 < -17. && range.1 > 17. && lift > 0.30);
+    assert!((sim.path.last().unwrap().pose.yaw - std::f64::consts::TAU).abs() < 1e-6);
+    assert!(sim.rod.velocity.length() < 1e-5 && sim.rod.omega.length() < 1e-6);
+    assert!(sim.hits.iter().all(|h| h.pressure > 0.));
 }
 #[test]
-fn recovery_and_early_close() {
-    let (a, held) = turn(0.560);
-    println!("rotation {a} rad, settled contact {} s", held as f64 * DT);
-    assert!((a - std::f64::consts::TAU).abs() < 0.01 && held >= 1200);
-    let (early, _) = turn(0.500);
-    assert!((early - std::f64::consts::PI).abs() < 0.02);
+fn perturbations_change_the_outcome() {
+    for pen in [
+        Pen {
+            mass_g: 18.,
+            ..Pen::default()
+        },
+        Pen {
+            balance_mm: -5.,
+            ..Pen::default()
+        },
+        Pen {
+            middle_gain: 0.,
+            ..Pen::default()
+        },
+    ] {
+        let mut t = Trial::new(pen);
+        t.seek(83 * 24);
+        assert!(t.released);
+        assert!(t.hits.iter().all(|hit| hit.force == V::ZERO));
+        assert!(t.rod.center.z < 0.);
+    }
+}
+#[test]
+fn middle_phalanx_insertion_and_deep_flexion() {
+    use anatomy::Tendons;
+    let s = Tendons {
+        superficial: 1.,
+        ..Tendons::default()
+    };
+    assert!(s.torque(1) > 0. && s.torque(2) == 0.);
+    let d = Tendons {
+        deep: 1.,
+        ..Tendons::default()
+    };
+    assert!(d.torque(2) > 0.);
+    let i = Tendons {
+        intrinsic: 1.,
+        ..Tendons::default()
+    };
+    assert!(i.torque(0) > 0. && i.torque(1) < 0. && i.torque(2) < 0.);
+}
+#[test]
+fn metacarpal_arch_and_chain_lengths() {
+    let b = Body::default();
+    let mut state = State::default();
+    state.advance(b, 2400, |_| Drive {
+        curl: [0.25, 0.44, 0.6, 0.66, 0.79],
+        opposition: 0.43,
+        ..Default::default()
+    });
+    let rig = Skeleton::new(b, &state);
+    for (d, f) in rig.fingers.iter().enumerate() {
+        let base = V::from_array(anatomy::BASE[d]);
+        let rest = skeleton::REST[d].map(V::from_array);
+        assert!((base.distance(f.joint[0]) - base.distance(rest[0])).abs() < 1e-8);
+        for j in 0..3 {
+            assert!(
+                (f.joint[j + 1].distance(f.joint[j]) - rest[j + 1].distance(rest[j])).abs() < 1e-8
+            );
+            if j > 0 {
+                let axis = anatomy::hinge(d, j);
+                assert!((f.rot[j] * axis).distance(f.rot[j - 1] * axis) < 1e-8 || d == 0);
+            }
+        }
+    }
+    assert!(rig.fingers[4].joint[0].z > rig.fingers[3].joint[0].z + 6.);
 }
 #[test]
 fn valid_body_domain() {
@@ -105,18 +172,18 @@ fn valid_body_domain() {
     assert!(Body::new(1., 0.5).unwrap().strength() > 1.);
 }
 #[test]
-fn refine_contact_step() {
-    let mut a = Trial::new(Timing::default());
-    let mut b = Trial::new(Timing::default());
-    let mut worst = 0f64;
-    for _ in 0..3360 {
-        a.step();
-        b.step_with_substeps(32);
-        worst = worst.max(a.rod.axis.distance(b.rod.axis));
-    }
-    println!("max axis difference 16 vs 32 substeps: {worst}");
-    assert!(worst < 0.05);
-    assert!(b.rod.axis.distance(V::Y) < 0.01);
+fn force_free_interval_conserves_horizontal_momentum() {
+    let p = throw::Phase {
+        velocity: V::new(0.23, -0.36, 0.4),
+        rate: 0.15,
+        ..Default::default()
+    };
+    let (n, h) = p.step(Pen::default(), [[0.; 4]; 3]);
+    assert_eq!(n.velocity.x, p.velocity.x);
+    assert_eq!(n.velocity.y, p.velocity.y);
+    assert!((n.velocity.z - p.velocity.z + 0.0981).abs() < 1e-9);
+    assert!((n.rate - p.rate).abs() < 1e-10);
+    assert!(h.iter().all(|f| f.force == 0.));
 }
 
 #[test]
@@ -165,11 +232,27 @@ fn surface_strain_stays_bounded_in_both_shots() {
         state.advance(Body::default(), tick, study);
         check(skin.deform(&Skeleton::new(Body::default(), &state)));
     }
-    let mut trial = Trial::new(Timing::default());
-    for frame in [0, 12, 14, 15, 16, 17, 18, 19, 25, 35, 60, 83] {
-        while trial.tick < frame * 40 {
-            trial.step()
-        }
+    let mut trial = Trial::new(Pen::default());
+    for frame in [0, 23, 24, 28, 29, 30, 35, 44, 47, 51, 60, 83] {
+        trial.seek(frame * 24);
         check(trial.vertices(&skin));
+    }
+}
+
+#[test]
+fn load_at_each_joint_matches_contact_wrench() {
+    let mut trial = Trial::new(Pen::default());
+    for frame in 0..84 {
+        trial.seek(frame * 24);
+        let rig = trial.skeleton();
+        for (d, load) in trial.reactions().iter().enumerate() {
+            let hit = trial.hits[d];
+            assert_eq!(load.force + hit.force, V::ZERO);
+            let about_com = (hit.point - trial.rod.center).cross(hit.force);
+            for (j, torque) in load.moments.iter().enumerate() {
+                let transport = (rig.fingers[d].joint[j] - trial.rod.center).cross(load.force);
+                assert!((*torque + transport + about_com).length() < 1e-8);
+            }
+        }
     }
 }

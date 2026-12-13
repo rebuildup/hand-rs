@@ -1,5 +1,6 @@
 //! Animation-scale reduced model. Right hand: +Y distal, +Z palmar, +X radial.
 //! Public positions in mm, angles in radians, forces in N and time in seconds.
+pub mod anatomy;
 pub mod motion;
 pub mod pen;
 pub mod skeleton;
@@ -14,4 +15,6 @@ pub(crate) fn ease(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
+pub mod throw;
 pub mod trick;
+pub use throw::Pen;

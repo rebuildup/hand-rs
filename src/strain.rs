@@ -69,7 +69,7 @@ pub(crate) fn relax(patches: &[Patch], p: &mut [V], rest: &[Vertex], s: &Skeleto
                 total += w;
             }
             let t = crate::ease(-2., 22., rest[i].p.y) * crate::ease(137., 116., rest[i].p.y);
-            p[i] = target[i].lerp(sum / total, 0.996 * t);
+            p[i] = target[i].lerp(sum / total, 0.965 * t);
         }
     }
 }

@@ -5,13 +5,13 @@ const e=instance.exports;
 assert.equal(e.quads(),4222);
 assert.equal(e.count(),4224);
 assert.equal(e.control(25,0),0);
-assert.equal(e.reset(1,0,0.05,0.56),1);
+assert.equal(e.reset(1,0,12,4,1),1);
 const len=e.count()*3;
 function sample(mode,tick){
  const ptr=e.frame(mode,tick);
  return new Float32Array(e.memory.buffer,ptr,len+6).slice();
 }
-for (const [mode,name,step,n] of [[0,'study',100,144],[1,'turn',40,84]]){
+for (const [mode,name,step,n] of [[0,'study',100,144],[1,'turn',24,84]]){
  const path=process.argv[2]+'/'+name;
  const native=new Float32Array(readFileSync(path+'.bin').buffer);
  const rod=mode?readFileSync(path+'.csv','utf8').trim().split('\n').map(line=>line.split(',').map(Number)):null;

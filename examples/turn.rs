@@ -5,47 +5,50 @@ use std::{
     io::{BufWriter, Write},
 };
 fn main() -> std::io::Result<()> {
-    let args: Vec<_> = env::args().collect();
-    let path = &args[1];
+    let path = &env::args().nth(1).unwrap();
     let mut mesh = BufWriter::new(File::create(format!("{path}.bin"))?);
     let mut rod = BufWriter::new(File::create(format!("{path}.csv"))?);
     let mut trace = BufWriter::new(File::create(format!("{path}-trace.csv"))?);
-    writeln!(
-        trace,
-        "t_sec,angle_rad,speed_rad_sec,thumb_N,index_N,middle_N,gap_tip_mm"
-    )?;
+    let mut bones = BufWriter::new(File::create(format!("{path}-bones.csv"))?);
+    writeln!(trace,"t_sec,angle_rad,tilt_rad,cx,cy,cz,thumb_N,index_N,middle_N,thumb_kPa,index_kPa,middle_kPa,max_ik_error_mm")?;
     let skin = Surface::default();
-    let mut trial = Trial::new(Timing::default());
-    let mut a = 0.;
-    let mut prev = trial.rod.axis;
-    let mut err: f64 = 0.;
-    for tick in 0..3360 {
-        let u = trial.rod.axis;
-        a += prev.cross(u).z.atan2(prev.dot(u));
-        prev = u;
-        let rig = trial.skeleton();
-        let error = (1..3)
-            .map(|d| rig.fingers[d].joint[3].distance(trial.pads[d].pos))
+    let mut sim = Trial::new(Pen::default());
+    let mut worst = 0.0f64;
+    for i in 0..84 {
+        sim.seek(i * 24);
+        let s = sim.skeleton();
+        let sample = &sim.path[(i as usize).saturating_sub(22).min(32)];
+        let com = sim.rod.center;
+        let [x, y, z] = sim.hits.map(|h| h.force.length());
+        let [a, b, d] = sim.hits.map(|h| h.pressure * 0.001);
+        let err = (0..3)
+            .map(|j| s.fingers[j].joint[3].distance(sim.pads[j]))
             .fold(0., f64::max);
-        err = err.max(error);
-        let [x, y, z] = trial.hits.map(|h| h.force.length());
+        worst = worst.max(err);
         writeln!(
             trace,
-            "{},{a},{},{x},{y},{z},{error}",
-            trial.tick as f64 * DT,
-            trial.rod.omega.z
+            "{},{},{},{},{},{},{x},{y},{z},{a},{b},{d},{err}",
+            i as f64 / 100.,
+            sample.pose.yaw,
+            sample.pose.pitch,
+            com.x,
+            com.y,
+            com.z
         )?;
-        if tick % 40 == 0 {
-            let c = trial.rod.center;
-            writeln!(rod, "{},{},{},{},{},{}", c.x, c.y, c.z, u.x, u.y, u.z)?;
-            for v in trial.vertices(&skin) {
-                for x in v.to_array() {
-                    mesh.write_all(&(x as f32).to_le_bytes())?;
-                }
+        let c = sim.barrel();
+        let u = sim.rod.axis;
+        writeln!(rod, "{},{},{},{},{},{}", c.x, c.y, c.z, u.x, u.y, u.z)?;
+        for f in s.fingers {
+            for pt in f.joint {
+                writeln!(bones, "{},{},{}", pt.x, pt.y, pt.z)?;
             }
         }
-        trial.step();
+        for v in sim.vertices(&skin) {
+            for x in v.to_array() {
+                mesh.write_all(&(x as f32).to_le_bytes())?;
+            }
+        }
     }
-    println!("rotation={a} rad, max IK residual={err} mm");
+    println!("yaw {} worst {worst}", sim.path.last().unwrap().pose.yaw);
     Ok(())
 }

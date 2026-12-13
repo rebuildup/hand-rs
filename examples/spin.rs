@@ -1,38 +1,39 @@
-use hand_motion::{trick::*, *};
+//! Compare the same inverse-dynamics command on different physical pens.
+use hand_motion::{trick::Trial, Pen};
 fn main() {
-    let args: Vec<f64> = std::env::args()
-        .skip(1)
-        .map(|a| a.parse().unwrap())
-        .collect();
-    let mut t = Timing::default();
-    if args.len() >= 4 {
-        t = Timing {
-            stroke: args[0],
-            close: args[1],
-            offset: args[2],
-            grip: args[3],
+    for pen in [
+        Pen::default(),
+        Pen {
+            mass_g: 18.,
+            ..Pen::default()
+        },
+        Pen {
+            balance_mm: -5.,
+            ..Pen::default()
+        },
+        Pen {
+            middle_gain: 0.,
+            ..Pen::default()
+        },
+    ] {
+        let mut t = Trial::new(pen);
+        let mut yaw = 0.;
+        let mut last = t.rod.axis;
+        let mut end = 0.;
+        for i in 0..84 {
+            t.seek(i * 24);
+            if t.released {
+                break;
+            }
+            let v = t.rod.axis;
+            yaw += last.cross(v).z.atan2(last.x * v.x + last.y * v.y);
+            end = i as f64 * 0.01;
+            last = v;
         }
-    }
-    let mut sim = Trial::new(t);
-    let mut angle = 0.;
-    let mut prev = sim.rod.axis;
-    println!("center {:?}", sim.center);
-    for i in 1..=3360 {
-        sim.step();
-        let a = sim.rod.axis;
-        angle += prev.cross(a).z.atan2(prev.dot(a));
-        prev = a;
-        if i % 96 == 0 || ((480..540).contains(&i) && i % 6 == 0) {
-            println!(
-                "{:.4} {:.2} {:.2} {:?} {:?}",
-                i as f64 * DT,
-                angle,
-                sim.rod.omega.z,
-                (sim.rod.center - sim.center)
-                    .to_array()
-                    .map(|x| (x * 100.).round() / 100.),
-                sim.hits.map(|h| (h.compression * 1000.).round() as i32)
-            );
-        }
+        println!(
+            "{pen:?} | contact until {end:.2}s | {:.2}° | lost contact: {}",
+            yaw.to_degrees(),
+            t.released
+        );
     }
 }

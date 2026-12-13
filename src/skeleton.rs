@@ -39,6 +39,11 @@ pub struct Digit {
 }
 #[derive(Clone, Debug)]
 pub struct Skeleton {
+    pub rays: [Q; 5],
+    pub cup: f64,
+    pub opposition: f64,
+    pub flexor: f64,
+    pub extensor: f64,
     pub fingers: [Digit; 5],
     pub wrist: Q,
     pub flexion: f64,
@@ -71,13 +76,19 @@ impl Skeleton {
         let wrist = Q::from_rotation_y(roll) * Q::from_rotation_x(a.wrist);
         let shift = Q::from_rotation_y(roll) * arc_shift(a.wrist);
         let mut fingers = [Digit::default(); 5];
-        let cup = 0.24 * (s.angles[3][0] + s.angles[4][0]).max(0.);
+        let cup = (0.52 * s.angles[4][0]
+            + 0.29 * s.angles[3][0]
+            + 0.17 * s.angles[2][0]
+            + 0.15 * a.opposition)
+            .clamp(0., 1.);
+        let rays = std::array::from_fn(|d| crate::anatomy::ray(d, cup));
         for d in 0..5 {
             let rest = REST[d].map(V::from_array);
             let [x, y, z] = s.angles[d];
-            let m = Q::from_rotation_y(cup * [0., 0., 0., 0.37, 0.76][d]);
+            let m = rays[d];
+            let base = V::from_array(crate::anatomy::BASE[d]);
             let f = &mut fingers[d];
-            f.joint[0] = (wrist * (m * rest[0]) + shift) * b.scale;
+            f.joint[0] = (wrist * (base + m * (rest[0] - base)) + shift) * b.scale;
             if d == 0 {
                 // Opposing the thumb and curling its MCP share the thenar workspace.
                 // Roll off redundant excursions before the web folds onto itself.
@@ -91,16 +102,14 @@ impl Skeleton {
                 f.rot[1] = f.rot[0] * Q::from_rotation_z(y) * Q::from_rotation_x(y * 0.34);
                 f.rot[2] = f.rot[1] * Q::from_rotation_z(z);
             } else {
-                let u = [0., -0.31, -0.06, 0.08, 0.34][d];
-                let axis = Q::from_rotation_z(u);
-                f.rot[0] = wrist
-                    * m
-                    * Q::from_rotation_z(u * (a.spread - x.max(0.) * 0.36))
-                    * axis
-                    * Q::from_rotation_x(x)
-                    * axis.inverse();
-                f.rot[1] = f.rot[0] * axis * Q::from_rotation_x(y) * axis.inverse();
-                f.rot[2] = f.rot[1] * axis * Q::from_rotation_x(z) * axis.inverse();
+                let open = [0., -0.31, -0.06, 0.08, 0.34][d];
+                let flexion = ease(0.0, 1.32, x);
+                let yaw = open * (a.spread * (1. - 0.67 * flexion) - 0.54 * flexion);
+                let mut parent = wrist * m * Q::from_rotation_z(yaw);
+                for (j, theta) in [x, y, z].into_iter().enumerate() {
+                    parent *= Q::from_axis_angle(crate::anatomy::hinge(d, j), theta);
+                    f.rot[j] = parent;
+                }
             }
             for j in 0..3 {
                 f.joint[j + 1] = f.joint[j] + f.rot[j] * (rest[j + 1] - rest[j]) * b.scale;
@@ -108,6 +117,11 @@ impl Skeleton {
         }
         Self {
             fingers,
+            rays,
+            cup,
+            opposition: a.opposition,
+            flexor: s.tension.iter().map(|f| f[0]).sum::<f64>() / 16.,
+            extensor: s.tension.iter().map(|f| f[1]).sum::<f64>() / 16.,
             wrist,
             shift,
             flexion: a.wrist,
@@ -144,23 +158,23 @@ impl Skeleton {
         if p.y <= 6. {
             return trunk * b.scale;
         }
-        // Raised extensor paths, carried by the same wrist and digit transforms.
-        let raw = p;
-        let mut p = p;
-        if p.z < 0. && p.y < 106. {
-            let mut h = 0.;
-            for r in REST.iter().skip(1) {
-                let u = r[0][0];
-                let x = u * (0.37 + 0.63 * p.y / 92.);
-                h += (-((p.x - x) / 2.35).powi(2)).exp();
+        let mut out = trunk * b.scale;
+        if p.y > 25. && p.x < 10. && p.y < 130. {
+            let mut shift = V::ZERO;
+            let mut total = 0.;
+            for d in 1..5 {
+                let base = V::from_array(crate::anatomy::BASE[d]);
+                let head = V::from_array(REST[d][0]);
+                let center = base.lerp(head, ((p.y - base.y) / (head.y - base.y)).clamp(0., 1.));
+                let weight = (-((p.x - center.x) / 15.).powi(2)).exp();
+                total += weight;
+                shift += weight * (self.rays[d] * (p - base) - (p - base));
             }
-            p.z -= h
-                * ease(6., 35., p.y)
-                * ease(102., 82., p.y)
-                * ease(0., -9., p.z)
-                * (0.65 + self.load.min(1.3) * 0.46);
+            out += self.wrist
+                * shift
+                * b.scale
+                * (ease(25., 39., p.y) * ease(10., -8., p.x) / total.max(1e-7));
         }
-        let mut out = (trunk + self.wrist * (p - raw)) * b.scale;
         let base = out;
         for (d, &w) in weights.iter().enumerate() {
             if w < 0.00001 {

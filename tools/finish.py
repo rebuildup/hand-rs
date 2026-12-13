@@ -7,7 +7,15 @@ src,dest,oidn=sys.argv[1:4]
 dst=Path(dest)
 for d in ['alpha','preview']:(dst/d).mkdir(parents=True,exist_ok=True)
 for file in sorted(Path(src).glob('*.png')):
-    if (dst/'preview'/file.name).is_file():continue
+    done=True
+    for channel in ('alpha','preview'):
+        try:
+            with Image.open(dst/channel/file.name) as frame:
+                frame.verify()
+        except (OSError, SyntaxError, ValueError):
+            done=False
+            break
+    if done:continue
     data=np.array(Image.open(file).convert('RGBA'),dtype=np.float32)/255
     rgb=data[:,:,:3];a=data[:,:,3:4]
     h,w=a.shape[:2]
@@ -32,6 +40,9 @@ for file in sorted(Path(src).glob('*.png')):
             for _ in range(3):stream.readline()
             out=np.fromfile(stream,'<f4').reshape(h,w,3)
     def save(mode,values):
-        Image.fromarray(np.uint8(np.clip(values*255+.5,0,255))).save(dst/mode/file.name,compress_level=2)
+        target = dst/mode/file.name
+        tmp_file = target.with_suffix('.tmp.png')
+        Image.fromarray(np.uint8(np.clip(values*255+.5,0,255))).save(tmp_file,compress_level=2)
+        tmp_file.replace(target)
     save('alpha',np.concatenate((out,a),2))
     save('preview',out*a+bg*(1-a))

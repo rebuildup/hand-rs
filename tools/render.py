@@ -17,6 +17,7 @@ with open(asset,'rb') as h:
 seq=np.memmap(cache,dtype='<f4',mode='r').reshape(-1,n,3)
 s.render.engine='CYCLES'
 s.cycles.samples=int(samples)
+s.render.use_persistent_data=True
 s.cycles.use_denoising=False
 s.cycles.max_bounces=3
 s.cycles.diffuse_bounces=1
@@ -42,7 +43,7 @@ aux.base_path=str(dest/'albedo')
 aux.file_slots[0].path='####'
 tree.links.new(source.outputs['DiffCol'],aux.inputs[0])
 s.world=bpy.data.worlds.new('Studio')
-s.world.color=(.22,.23,.28)
+s.world.color=(.139,.145,.18)
 def obj(name,data):
     o=bpy.data.objects.new(name,data)
     s.collection.objects.link(o)
@@ -124,10 +125,10 @@ def light(location,power,size,color):
     d=bpy.data.lights.new('Softbox','AREA')
     d.energy=power;d.shape='DISK';d.size=size;d.color=color
     l=obj('Softbox',d);l.location=location;point(l,(0,.7,0))
-light((-3.1,1.7,-2.3),210,2.23,(1,.86,.78))
-light((2.4,.2,2.4),117,2.5,(1,.83,.70))
-light((2,-3,-1),125,3.6,(.69,.84,1.))
-light((1.7,3.6,-3.7),97,2.25,(.91,.94,1.))
+light((-3.4,1.1,-1.44),268,1.68,(1,.86,.78))
+light((2.4,.2,2.4),151,2.5,(1,.83,.70))
+light((2,-3,-1),58,3.6,(.69,.84,1.))
+light((1.7,3.6,-3.7),61,2.25,(.91,.94,1.))
 cam=obj('Lens',bpy.data.cameras.new('Lens'));s.camera=cam
 cam.data.type='ORTHO'
 reference='--reference' in args[5:]
@@ -138,7 +139,7 @@ point(cam,target)
 cam.rotation_mode='QUATERNION'
 from mathutils import Quaternion
 cam.rotation_quaternion=cam.rotation_quaternion@Quaternion((0,0,1),math.radians(2 if reference else 20))
-# A marked pen uses the centre and axis integrated by the free-body solver.
+# CSV contains barrel centre after COM offset, and the simulated axis.
 rodfile=Path(cache).with_suffix('.csv')
 if rodfile.exists():
     rodseq=np.loadtxt(rodfile,delimiter=',')
@@ -161,6 +162,9 @@ if rodfile.exists():
         mod=o.modifiers.new('Machined edge','BEVEL');mod.width=.0017;mod.segments=3
         for p in o.data.polygons:p.use_smooth=len(p.vertices)==4
     band(0,137,5,carbon)
+    band(4,1.15,5.09,orange)
+    band(1.6,.35,5.09,silver)
+    band(6.4,.35,5.09,silver)
     band(-67,12,5,orange)
     band(-73.4,1.2,4.4,silver)
     band(69.5,9.,5,silver,.84)
@@ -168,13 +172,27 @@ if rodfile.exists():
     for x in [45,48,64,-60,-58,-29,29]:
         band(x,1.25 if x in (45,-60) else .55,5.11,silver)
     for x in range(50,64,2):band(x,.5,5.1,carbon)
-    light((-1.8,1.85,3.9),110,3.2,(.81,.89,1.))
+    light((-1.8,1.85,3.9),156,3.2,(.81,.89,1.))
     cam.data.ortho_scale=3.69
     cam.rotation_mode="XYZ"
     cam.location=(3.1,2.46,5.35)
     point(cam,(.08,.76,.42))
     cam.rotation_mode='QUATERNION'
     cam.rotation_quaternion=cam.rotation_quaternion@Quaternion((0,0,1),math.radians(-40))
+
+def exposure(vector,roll):
+    from mathutils import Matrix
+    e=Vector(vector).normalized()
+    x=Vector((0.,1.,0.))
+    x=(x-e*e.dot(x)).normalized()
+    y=e.cross(x)
+    cam.rotation_quaternion=Matrix((x,y,e)).transposed().to_quaternion() @ Quaternion((0,0,1),math.radians(roll))
+    cam.location=e*6+Vector((.15,.70,.25))
+    cam.data.ortho_scale=3.29
+if rodfile.exists():
+    exposure((.47,-.34,1.),-17)
+    cam.data.ortho_scale=3.89
+    cam.location+=Vector((.06,.10,.16))
 
 def indices(value):
     for part in value.split(','):
@@ -189,12 +207,14 @@ if save_scene:
         raise ValueError('The scene archive requires the complete shot.')
 for i in indices(selection):
     s.frame_set(i)
+    if '--angles' in args:
+        exposure([(.79,-.34,.95),(-.55,.11,1),(.26,-.79,.87),(.22,.89,.93),(.06,-.15,1)][i%5],-9)
     if rodfile.exists():
         pivot.location=rodseq[i,:3]*.01
         pivot.rotation_quaternion=Vector((0,0,1)).rotation_difference(Vector(rodseq[i,3:]))
     m.vertices.foreach_set('co',np.ascontiguousarray(seq[i]*.01).ravel())
     m.update()
-    update_plates()
+    update_plates(rodseq[i] if rodfile.exists() else None)
     if save_scene:
         for actor,tracks in zip(actors,samples_by_actor):
             xyz=np.empty(len(actor.data.vertices)*3,'f')

@@ -73,13 +73,22 @@ def bind_plates(arm,scene):
     ids=np.array(supports)
     weights=np.array(coords,'f')[:,:,None]
     offsets=np.array(heights,'f')[:,None]
-    def update():
+    def update(rod=None):
         bpy.context.view_layer.update()
         src=arm.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
         def interp(field):
             buf=np.empty(len(src.vertices)*3,'f')
             src.vertices.foreach_get(field,buf)
             return (buf.reshape(-1,3)[ids]*weights).sum(1)
-        mesh.vertices.foreach_set('co',(interp('co')+offsets*interp('normal')).ravel())
+        points = interp('co') + offsets*interp('normal')
+        if rod is not None:
+            # The skin solver knows the plate footprint but the raised keratin
+            # surface only exists here. Limit that final relief at the barrel.
+            axis = rod[3:]
+            q = points * 100. - rod[:3]
+            radius = q - np.sum(q*axis,axis=1).clip(-73.,68.)[:,None]*axis
+            length = np.linalg.norm(radius,axis=1)[:,None]
+            points += .01*radius*np.maximum(5.16/np.maximum(length,1e-6)-1.,0.)
+        mesh.vertices.foreach_set('co',np.ascontiguousarray(points,'f').ravel())
         mesh.update()
     return update

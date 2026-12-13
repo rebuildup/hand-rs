@@ -25,7 +25,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 -->
-<title>Hand Motion · Study 02</title>
+<title>Hand Motion · Study 03</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12151a;color:#ecebe6;font:14px system-ui,sans-serif}
 body{display:grid;grid-template-columns:1fr 290px;min-height:100dvh}main{position:relative;min-height:550px;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#343e49,#14191e 78%)}
@@ -36,11 +36,16 @@ details{margin-top:16px}summary{cursor:pointer;color:#e3bd9f}#save{margin-left:8
 #timeline{display:flex;align-items:center;gap:16px;margin-top:18px}#timeline button{min-width:72px}time{white-space:nowrap}p{font-size:13px;line-height:1.85;color:#b8bfc8}b{font-weight:530}
 @media(min-width:761px){main,aside{height:100dvh}aside{overflow-y:auto}main{min-height:350px}}
 @media(max-width:760px){body{grid-template-columns:1fr}main{height:56dvh;min-height:355px}aside{padding:18px 24px}footer small{font-size:10px}#timeline{margin-top:10px;gap:8px}#timeline button{min-width:52px}}
+#readout{font:12px/1.9 ui-monospace,monospace;color:#d9e0e5;white-space:pre-wrap}
+#layers{margin-top:5px}#readout strong{color:#ffc38d;font-weight:500}
 </style>
-<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>02 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
+<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>03 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
 <footer><small>ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small><div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time></div></footer></main>
 <aside><small>PERFORMANCE</small>
-<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>ペンの回転</option><option>手動操作</option></select>
+<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>親指の周りを一回転</option><option>手動操作</option></select>
+<small>DISPLAY</small>
+<select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option>骨格・筋腱の経路</option><option>接触位置と重心</option></select>
+<div id="readout"></div>
 <fieldset id="controls"></fieldset><p id="about"></p><button id="again">初期値に戻す</button><button id="save">透過PNG</button></aside>
 <script>
 (async()=>{
@@ -70,7 +75,7 @@ void main(){vec3 pos=rotate(v-center);gl_Position=vec4(pos.xy*lens.zw,-pos.z*.00
 shader(g.FRAGMENT_SHADER,`#version 300 es
 precision highp float;
 in vec3 N;in float m;in vec4 ref;
-uniform sampler2D backTex,palmTex;
+uniform sampler2D backTex,palmTex;uniform int layer;
 out vec4 color;
 float nail=0.,edge=0.,moon=0.;
 void plate(vec3 origin,vec3 u,vec3 w,vec2 rad){
@@ -95,12 +100,19 @@ void main(){
  n=normalize(n-vec3(slope*.92*(1.-nail),0.));
  vec3 base=mix(skin.rgb,vec3(.52,.213,.182)+vec3(.068,.094,.085)*moon,nail)+edge*vec3(.1,.19,.13);
  if(m>.5) base=m<1.5?vec3(.018,.032,.05):vec3(.92,.14,.022);
+ if(m>2.5)base=m<3.5?vec3(.91,.768,.53):m<4.5?vec3(.95,.177,.092):m<5.5?vec3(1.,.531,.188):m<6.5?vec3(.112,.625,.93):m<7.5?vec3(.6,.13,.08):m<8.5?vec3(1.,.53,.05):vec3(.18,.97,.64);
+ if(m>2.5){
+    float shade=.46+.47*max(0.,dot(normalize(N),normalize(vec3(.37,.8,.61))));
+    color=vec4(base*(m>7.5?1.:shade),1.);
+    return;
+ }
  vec3 l=normalize(vec3(.22,.86,.35));
  float diff=max(0.,dot(l,n)*.70+.3);
  float rim=pow(1.-max(0.,n.z),3.);
  float spec=pow(max(0.,dot(n,normalize(l+vec3(0,0,1)))),m<.5?mix(19.,46.,nail):60.);
  vec3 bounce=vec3(.18,.135,.11)+vec3(.47,.42,.40)*max(0.,dot(n,normalize(vec3(-.35,-.8,.41))));
  vec3 lit=base*(bounce+diff*vec3(1.06,1.08,1.14))+vec3(.23,.23,.25)*rim+vec3(spec*(m<.5?.08+nail*.14:.78));
+ if(m<.5&&layer!=0)lit=vec3(.022,.037,.057)+lit*(layer==3?.32:.078);
  color=vec4(pow(lit,vec3(.4545)),1.);}`);
 g.linkProgram(prog);if(!g.getProgramParameter(prog,g.LINK_STATUS))throw Error(g.getProgramInfoLog(prog));g.useProgram(prog);g.enable(g.DEPTH_TEST);
 async function textureSlot(i,name,data){
@@ -126,7 +138,7 @@ for(let i=0;i<k;i++){
  }
  for(let j=0;j<4;j++)quad(f[j],e[j],n+i,e[(j+3)%4]);
 }
-const count=n+k+edges.length,stride=24,xyz=new Float32Array((count+stride*4)*3),norms=new Float32Array(xyz.length),colors=new Float32Array(xyz.length/3);
+const count=n+k+edges.length,stride=24,limit=count+stride*10,xyz=new Float32Array((limit+30000)*3),norms=new Float32Array(xyz.length),colors=new Float32Array(xyz.length/3);
 function refine(src,dst,d){
  for(let i=0;i<k;i++)for(let j=0;j<d;j++){
    let a=i*4;dst[(n+i)*d+j]=.25*(src[quads[a]*d+j]+src[quads[a+1]*d+j]+src[quads[a+2]*d+j]+src[quads[a+3]*d+j]);
@@ -143,19 +155,78 @@ function refine(src,dst,d){
    }
  }
 }
-const bind=new Float32Array((count+stride*4)*4);
+const bind=new Float32Array(colors.length*4);
 refine(new Float32Array(Uint8Array.from(atob('BIND_HERE'),c=>c.charCodeAt(0)).buffer),bind,4);
 g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,bind,g.STATIC_DRAW);g.vertexAttribPointer(3,4,g.FLOAT,false,0,0);g.enableVertexAttribArray(3);
-for(let i=0;i<stride;i++){for(let j=0;j<3;j++){let a=count+i+j*stride,b=count+(i+1)%stride+j*stride;quad(a,b,b+stride,a+stride);colors[a]=j?1:2;colors[a+stride]=1;}}
+for(let i=0;i<stride;i++){for(let j=0;j<9;j++){let a=count+i+j*stride,b=count+(i+1)%stride+j*stride;quad(a,b,b+stride,a+stride);colors[a]=[2,2,1,1,2,2,1,1,1][j];colors[a+stride]=1;}}
+const skinIndices=k*24,mainIndices=indices.length,sides=10,rings=10;
+const display=$('#layers'),layerLoc=g.getUniformLocation(prog,'layer');
+let used=0;
+for(let item=0;item<300;item++){
+ let start=limit+item*sides*rings;
+ for(let j=1;j<rings;j++)for(let i=0;i<sides;i++){
+    const a=start+(j-1)*sides+i,b=start+(j-1)*sides+(i+1)%sides;
+    quad(a,b,b+sides,a+sides)
+ }
+}
 g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),g.STATIC_DRAW);
+function segment(kind,r,ax,ay,az,bx,by,bz){
+ const vx=bx-ax,vy=by-ay,vz=bz-az,length=Math.hypot(vx,vy,vz);
+ if(length<.001||used>=300)return;
+ const x=vx/length,y=vy/length,z=vz/length,L=Math.hypot(x,y);
+ const dx=L>1e-6?-y/L:1,dy=L>1e-6?x/L:0,ex=-z*dy,ey=z*dx,ez=x*dy-y*dx;
+ const offset=limit+used++*sides*rings;
+ const profile=kind===0?[.09,.88,1.16,.95,.71,.68,.89,1.15,.98,.09]:
+   kind===4||r>1.8?[.08,.46,.74,.96,1.04,1,.87,.65,.44,.07]:
+   [.1,.93,1,1,1,1,1,1,.93,.1];
+ for(let j=0;j<rings;j++){
+    let u=[0,.036,.102,.19,.34,.64,.81,.91,.964,1][j];
+    const slope=j===0?1:j===9?-1:(profile[j+1]-profile[j-1])*r*5/length;
+    for(let i=0;i<sides;i++){
+       const a=i*2*Math.PI/sides,c=Math.cos(a),s=Math.sin(a);
+       const nx=c*dx+s*ex,ny=c*dy+s*ey,nz=s*ez,q=offset+j*sides+i;
+       colors[q]=kind+3;const rad=profile[j]*r;
+       xyz[3*q]=ax+u*vx+rad*nx;xyz[3*q+1]=ay+u*vy+rad*ny;xyz[3*q+2]=az+u*vz+rad*nz;
+       norms[3*q]=nx-x*slope;norms[3*q+1]=ny-y*slope;norms[3*q+2]=nz-z*slope
+    }
+ }
+}
 const buffers=[xyz,norms,colors].map((a,i)=>{let b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,a,g.DYNAMIC_DRAW);g.vertexAttribPointer(i,i==2?1:3,g.FLOAT,false,0,0);g.enableVertexAttribArray(i);return b});
 const lens=g.getUniformLocation(prog,'lens'),center=g.getUniformLocation(prog,'center');
-let mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.4,stroke=.05,close=.56;
-const home=()=>{yaw=mode==1?-.16:3.28;pitch=mode==1?.48:.19;zoom=1};
+let mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
+const home=()=>{yaw=mode==1?.32:3.28;pitch=mode==1?.40:.19;zoom=1};
 function draw(dt){
  let p=e.frame(mode,mode==2?Math.round(dt*2400):Math.floor(tick));
- let pose=new Float32Array(e.memory.buffer,p,n*3+6);
- refine(pose,xyz,3);norms.fill(0);
+ let pose=new Float32Array(e.memory.buffer,p,n*3+26);
+ const metadata=pose.subarray(3*n+6);
+ const structure=new Float32Array(e.memory.buffer,p+(n*3+26)*4,metadata[19]*8);
+ used=0;norms.fill(0);
+ const layer=display.selectedIndex;
+ g.uniform1i(layerLoc,layer);
+ if(layer===1||layer===2){
+  for(let i=0;i<structure.length;i+=8)if(layer===2||structure[i]===0)segment(...structure.subarray(i,i+8));
+ }
+ const output=$('#readout');
+ const note=layer===1?'骨の長軸と関節中心を表示':layer===2?'橙・赤　屈筋と内在筋\n青　　　伸筋の経路':'';
+ output.textContent=note;
+ if(mode===1){
+    let line=metadata[3]?'接触を失いました':('重心　'+Array.from(metadata.subarray(0,3),v=>v.toFixed(1)).join('  ')+' mm');
+    const dot=(kind,r,x,y,z)=>segment(kind,r,x,y,z-r,x,y,z+r);
+    if(layer===3){
+       const q=p+(n*3+26+structure.length)*4;
+       const points=new Float32Array(e.memory.buffer,q,1)[0];
+       const trace=new Float32Array(e.memory.buffer,q+4,3*points);
+       for(let i=3;i<trace.length;i+=3)segment(5,.84,...trace.subarray(i-3,i+3));
+       dot(5,2.7,...metadata.subarray(0,3));
+    }
+    for(let i=0;i<3;i++){
+       const j=4+i*5,load=metadata[j];
+       line+='\n'+['親　','人差','中　'][i]+' '+load.toFixed(2)+' N   '+metadata[j+1].toFixed(1)+' kPa';
+       if(layer===3&&load>0)dot(6,2+Math.min(load,1.5)*1.7,...metadata.subarray(j+2,j+5));
+    }
+    output.textContent=(note?note+'\n':'')+line;
+ }
+ refine(pose,xyz,3);
  for(let j=0;j<k*24;j+=3){
   let i=3*indices[j],b=3*indices[j+1],c=3*indices[j+2];
   let x=xyz[b]-xyz[i],y=xyz[b+1]-xyz[i+1],z=xyz[b+2]-xyz[i+2],u=xyz[c]-xyz[i],v=xyz[c+1]-xyz[i+1],w=xyz[c+2]-xyz[i+2];
@@ -166,7 +237,7 @@ function draw(dt){
   for(let i=0;i<stride;i++){
    let a=i*2*Math.PI/stride,s=Math.sin(a),c=Math.cos(a);
    let dx=(v*c+u*w*s)/r,dy=(-u*c+v*w*s)/r,dz=-r*s;
-   for(let j=0;j<4;j++){let h=[-74,-62,65,74][j],rad=j==3?.7:5;
+   for(let j=0;j<10;j++){let h=[-74,-63,-63,balance-1,balance-1,balance+1,balance+1,65,65,74][j],rad=j==9?.7:5;
     let q=(count+j*stride+i)*3;
     xyz.set([x+u*h+dx*rad,y+v*h+dy*rad,z+w*h+dz*rad],q);norms.set([dx,dy,dz],q)}
   }
@@ -175,14 +246,19 @@ function draw(dt){
  if(canvas.width!=Math.round(w*d)||canvas.height!=Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
  g.viewport(0,0,canvas.width,canvas.height);
  let z=zoom*Math.min(w/(mode==1?365:400),h/327);
- g.uniform1f(g.getUniformLocation(prog,"tilt"),mode==1?.26:3.36);g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,0,mode==1?65:29,mode==1?44:0);
- [xyz,norms].forEach((a,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);g.bufferSubData(g.ARRAY_BUFFER,0,a)});
- g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.drawElements(g.TRIANGLES,mode==1?indices.length:k*24,g.UNSIGNED_SHORT,0);
+ g.uniform1f(g.getUniformLocation(prog,"tilt"),mode==1?.26:3.36);g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,mode==1?17:0,mode==1?71:29,mode==1?44:0);
+ [xyz,norms,colors].forEach((a,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);g.bufferSubData(g.ARRAY_BUFFER,0,a,0,(limit+used*rings*sides)*(i===2?1:3))});
+ g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.drawElements(g.TRIANGLES,mode==1?mainIndices:skinIndices,g.UNSIGNED_SHORT,0);
+ if(used){
+   g.clear(g.DEPTH_BUFFER_BIT);
+   g.drawElements(g.TRIANGLES,used*sides*(rings-1)*6,g.UNSIGNED_SHORT,mainIndices*2);
+ }
 }
+let dirty=true;display.onchange=()=>dirty=true;
 let drag;canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
-canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*.008;pitch+=(e.clientY-drag[1])*.008;drag=[e.clientX,e.clientY]}};
-canvas.onlostpointercapture=()=>drag=null;canvas.ondblclick=home;
-canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(3,Math.max(.5,zoom*Math.exp(-e.deltaY*.001)))};
+canvas.onpointermove=e=>{if(drag){dirty=true;yaw+=(e.clientX-drag[0])*.008;pitch+=(e.clientY-drag[1])*.008;drag=[e.clientX,e.clientY]}};
+canvas.onlostpointercapture=()=>drag=null;canvas.ondblclick=()=>{home();dirty=true};
+canvas.onwheel=e=>{e.preventDefault();dirty=true;zoom=Math.min(3,Math.max(.5,zoom*Math.exp(-e.deltaY*.001)))};
 const seek=$('#seek'),play=$('#play');
 function animate(v){playing=v;play.textContent=v?'停止':'再生'}
 function slider(name,value,min,max,step,set,parent=$('#controls')){
@@ -192,14 +268,15 @@ function slider(name,value,min,max,step,set,parent=$('#controls')){
  input.setAttribute("aria-label",name);input.oninput=()=>{out.value=input.value;set(Number(input.value))};parent.append(label);
 }
 function reset(){
- mode=$('#mode').selectedIndex;tick=0;stroke=.05;close=.56;speed=mode==1?.4:1;
- e.reset(1,0,stroke,close);home();animate(true);seek.max=mode==1?3359:14399;
+ mode=$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.24:1;
+ e.reset(1,0,mass,balance,gain);home();animate(true);seek.max=mode==1?2015:14399;
  $('#timeline').style.display=mode==2?'none':'flex';$('#controls').innerHTML='';
  if(mode!=2)slider('再生速度 ×',speed,.1,1.5,.05,v=>speed=v);
  if(mode==1){
-   const restart=()=>{e.reset(1,0,stroke,close);tick=0;animate(true)};
-   slider('弾く時間（ms）',50,30,80,1,v=>{stroke=v/1000;restart()});
-   slider('受ける時刻（ms）',560,450,700,1,v=>{close=v/1000;restart()});
+   const restart=()=>{e.reset(1,0,mass,balance,gain);tick=0;animate(true)};
+   slider('軸の質量（g）',12,7,20,.5,v=>{mass=v;restart()});
+   slider('中央から重心まで（mm）',4,-12,12,.5,v=>{balance=v;restart()});
+   slider('中指の力 ×',1,0,1.4,.05,v=>{gain=v;restart()});
  }
  if(mode==2){
  const names=['親指','人差し指','中指','薬指','小指'];
@@ -213,7 +290,7 @@ function reset(){
   slider(name+' '+joint,0,-.6,.6,.01,v=>e.control(10+3*d+j,v),more)
  }));
 }
- $('#about').textContent=['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','初期値は一回転。受ける時刻を 500 ms に変えると半回転で止まります。姿勢によってはペンが落ちます。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。'][mode];
+ $('#about').textContent=['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','オレンジの細い帯は重心。接触表示では緑が指の接点、橙の線が重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。'][mode];
 }
 $('#save').onclick=()=>{
  if(mode!==2)animate(false);
@@ -225,13 +302,14 @@ $('#save').onclick=()=>{
  });
 };
 play.onclick=()=>animate(!playing);$('#mode').onchange=reset;$('#again').onclick=reset;
-seek.oninput=()=>{tick=+seek.value;animate(false)};
+window.onresize=()=>dirty=true;
+seek.oninput=()=>{dirty=true;tick=+seek.value;animate(false)};
 reset();
 function step(now){
  const dt=Math.min(.06,(now-last)/1000);last=now;
  if(playing&&mode!=2)tick=(tick+dt*2400*speed)%(+seek.max+1);
  seek.value=tick;$('time').textContent=(tick/2400).toFixed(3)+' s';
- draw(dt);requestAnimationFrame(step)
+ if(playing||mode===2||dirty){draw(dt);dirty=false}requestAnimationFrame(step)
 }
 requestAnimationFrame(step);
 })().catch(e=>{document.querySelector('#about').textContent=String(e);console.error(e)});
