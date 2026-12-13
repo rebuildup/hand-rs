@@ -61,7 +61,23 @@ pub fn rig_at(pads: [V; 3], time: f64) -> Skeleton {
         1.50 - 0.13 * release,
         0.95,
     ];
+    let close = crate::ease(1.43, 1.71, time);
+    // The ulnar digits flex together as the hand comes out of the roll.
+    for (d, angles) in [(3, [1.24, 1.46, 0.91]), (4, [1.47, 1.50, 1.14])] {
+        for (theta, goal) in pose.angles[d].iter_mut().zip(angles) {
+            *theta += close * (goal - *theta);
+        }
+    }
     let mut s = Skeleton::new(Body::default(), &pose);
+    s.grasp = close;
+    for (d, angle) in [(3, 0.042), (4, -0.05)] {
+        let rot = s.wrist * Q::from_rotation_y(angle * close) * s.wrist.inverse();
+        let f = &mut s.fingers[d];
+        for j in 0..3 {
+            f.rot[j] = rot * f.rot[j];
+            f.joint[j + 1] = f.joint[0] + rot * (f.joint[j + 1] - f.joint[0]);
+        }
+    }
     for (d, p) in pads.into_iter().enumerate() {
         reach(&mut s, d, p)
     }
@@ -316,6 +332,11 @@ impl Performance {
                     let blend = 1. - crate::ease(0.45, 0.52, time);
                     position[1] = line[1].lerp(keys[i.saturating_sub(delay).max(36)][1], blend);
                 }
+                // Add closing travel to the pads, leaving the pen entirely free.
+                let squeeze = crate::ease(1.45, 1.70, time);
+                position[0] += V::Y * (0.36 * squeeze);
+                position[1] -= V::Y * (0.28 * squeeze);
+                position[2] -= V::Y * (0.28 * squeeze);
                 Hand::new(position, time)
             })
             .collect();

@@ -34,6 +34,10 @@ fn no_hidden_impulses_or_unreachable_pads() {
             force += p.hit.force;
             moment += (p.hit.point - before.rod.center).cross(p.hit.force) + p.torque;
         }
+        for h in w.supports {
+            force += h.force;
+            moment += (h.point - before.rod.center).cross(h.force);
+        }
         let dv = w.rod.velocity - before.rod.velocity;
         assert!((w.rod.mass * dv - 1000. * DT * force).length() < 1e-10);
         assert!((angular(w) - angular(before) - 1000. * DT * moment).length() < 1e-8);

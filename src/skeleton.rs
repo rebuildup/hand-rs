@@ -41,6 +41,7 @@ pub struct Digit {
 pub struct Skeleton {
     pub rays: [Q; 5],
     pub cup: f64,
+    pub grasp: f64,
     pub opposition: f64,
     pub flexor: f64,
     pub extensor: f64,
@@ -118,6 +119,7 @@ impl Skeleton {
             fingers,
             rays,
             cup,
+            grasp: 0.,
             opposition: a.opposition,
             flexor: s.tension.iter().map(|f| f[0]).sum::<f64>() / 16.,
             extensor: s.tension.iter().map(|f| f[1]).sum::<f64>() / 16.,
@@ -190,7 +192,12 @@ impl Skeleton {
             for j in 1..3 {
                 let along = (rest[j + 1] - rest[j - 1]).normalize();
                 let dist = (p - rest[j]).dot(along);
-                let h = if j == 1 { 10. } else { 7. };
+                // Spread curvature over adjacent tissue on the inside of a tight fold.
+                let h = if j == 1 {
+                    10. + 9. * self.grasp
+                } else {
+                    7. + 6. * self.grasp
+                };
                 let blend = ease(-h, h, dist);
                 let alt = f.joint[j] + f.rot[j] * (p - rest[j]) * b.scale;
                 // Preserve cross-section at flexed joints by blending rotations about the hinge.
@@ -198,7 +205,9 @@ impl Skeleton {
                     let rot = f.rot[j - 1].slerp(f.rot[j], blend);
                     let radial = p - rest[j] - along * dist;
                     let bulge = (1. - f.rot[j - 1].dot(f.rot[j]).abs()) * 4. * blend * (1. - blend);
-                    v = f.joint[j] + rot * (p - rest[j] + radial * bulge * 0.24) * b.scale;
+                    let prev = f.joint[j] + f.rot[j - 1] * (p - rest[j]) * b.scale;
+                    let target = f.joint[j] + rot * (p - rest[j] + radial * bulge * 0.24) * b.scale;
+                    v = target + (v - prev) * self.grasp;
                 } else if dist >= h {
                     v = alt;
                 }

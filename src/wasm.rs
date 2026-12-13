@@ -12,11 +12,13 @@ struct Player {
     pen: Pen,
     forward: Option<live::Performance>,
     dynamic: bool,
+    fist: bool,
     readout: [f32; 29],
     skin: Surface,
     fine: folds::FineSkin,
     detailed: Vec<[f32; 3]>,
     data: Vec<f32>,
+    pair: Vec<f32>,
     input: Drive,
     last_tick: u32,
     with_pen: bool,
@@ -39,6 +41,7 @@ impl Default for Player {
             state: settled(),
             forward: None,
             dynamic: false,
+            fist: false,
             readout: [0.; 29],
             trial: None,
             pen: Pen::default(),
@@ -46,6 +49,7 @@ impl Default for Player {
             fine: folds::FineSkin::new(&Surface::default(), 2),
             detailed: Vec::new(),
             data: Vec::new(),
+            pair: Vec::new(),
             input: Drive::default(),
             last_tick: 0,
             with_pen: false,
@@ -166,6 +170,7 @@ pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
             return std::ptr::null();
         }
         p.dynamic = mode == 5;
+        p.fist = mode == 3;
         p.last_tick = tick;
         p.with_pen = mode == 1;
         let points = if mode == 5 {
@@ -349,6 +354,13 @@ pub extern "C" fn fine_frame(strength: f64) -> *const f32 {
             .map(|a| V::new(a[0] as f64, a[1] as f64, a[2] as f64))
             .collect();
         p.detailed = p.fine.pose(&cage, strength, p.body.size(), p.opposition);
+        if p.fist {
+            gestures::settle(
+                &p.fine.material,
+                &mut p.detailed,
+                p.last_tick as f64 / 2400.,
+            );
+        }
         if p.dynamic {
             let f = p.forward.as_ref().unwrap().get(p.last_tick);
             contact::fit(
@@ -369,4 +381,58 @@ pub extern "C" fn fine_frame(strength: f64) -> *const f32 {
         }
         p.detailed.as_ptr().cast()
     })
+}
+
+/// Two fine XYZ meshes, then [entered, side, digit, key, force_N, key_count],
+/// key_count records [code, x, y, width, depth] in mm and entered ASCII codes.
+/// A negative key index means that no finger is in a stroke window.
+#[no_mangle]
+pub extern "C" fn typing_frame(tick: u32, strength: f64) -> *const f32 {
+    if tick > typing_ticks() || !(0.0..=1.5).contains(&strength) {
+        return std::ptr::null();
+    }
+    P.with(|p| {
+        let p = &mut *p.borrow_mut();
+        let frame = typing::Pair::sample(tick as f64 / 2400., &p.skin, &p.fine, strength);
+        let out = &mut p.pair;
+        out.clear();
+        for mesh in frame.meshes {
+            out.extend(mesh.into_iter().flatten());
+        }
+        let pose = frame.pose;
+        let [s, d, i] = pose
+            .active
+            .map_or([-1.; 3], |a| [a.side as f32, a.digit as f32, a.key as f32]);
+        out.extend([
+            pose.entered as f32,
+            s,
+            d,
+            i,
+            frame.force as f32,
+            pose.keys.len() as f32,
+        ]);
+        for k in pose.keys {
+            out.extend([
+                k.code as f32,
+                k.center.x as f32,
+                k.center.y as f32,
+                k.width as f32,
+                k.depth as f32,
+            ]);
+        }
+        out.extend(typing::TEXT.bytes().take(pose.entered).map(f32::from));
+        out.as_ptr()
+    })
+}
+#[no_mangle]
+pub extern "C" fn typing_ticks() -> u32 {
+    (typing::DURATION * 2400.) as u32
+}
+
+/// Stroke center for zero-based scrubbing. The sentinel is beyond the clip.
+#[no_mangle]
+pub extern "C" fn typing_strike(index: u32) -> u32 {
+    typing::score(&typing::keyboard())
+        .get(index as usize)
+        .map_or(typing_ticks() + 1, |s| (s.time * 2400.).round() as u32)
 }

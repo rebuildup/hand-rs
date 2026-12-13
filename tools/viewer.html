@@ -25,31 +25,31 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 -->
-<title>Hand Motion · Study 07</title>
+<title>Hand Motion · Study 08</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12151a;color:#ecebe6;font:14px system-ui,sans-serif}
 body{display:grid;grid-template-columns:1fr 290px;min-height:100dvh}main{position:relative;min-height:550px;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#343e49,#14191e 78%)}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}aside{padding:32px 24px;background:#191c21}
-header{position:absolute;left:5%;top:5%;pointer-events:none}h1{font-size:clamp(24px,4vw,56px);letter-spacing:-.045em;font-weight:540;margin:4px 0}small,output,time{font:12px monospace;color:#d1d3d6;letter-spacing:.05em}
-header small{color:#ffad73}footer{position:absolute;left:5%;bottom:5%;width:90%}button,select{font:inherit;color:inherit;background:#2a2e35;padding:10px;border-radius:6px;border:0;cursor:pointer}button:hover,select:hover{background:#393e45}button:focus-visible,select:focus-visible{outline:2px solid #fcaa77}
+header{text-shadow:0 1px 5px #0009;position:absolute;left:5%;top:5%;pointer-events:none}h1{font-size:clamp(24px,4vw,56px);letter-spacing:-.045em;font-weight:540;margin:4px 0}small,output,time{font:12px monospace;color:#d1d3d6;letter-spacing:.05em}
+footer small,time{padding:4px 6px;background:#14191ec9;border-radius:4px}header small{color:#ffad73}footer{position:absolute;left:5%;bottom:5%;width:90%}button,select{font:inherit;color:inherit;background:#2a2e35;padding:10px;border-radius:6px;border:0;cursor:pointer}button:hover,select:hover{background:#393e45}button:focus-visible,select:focus-visible{outline:2px solid #fcaa77}
 details{margin-top:16px}summary{cursor:pointer;color:#e3bd9f}#save{margin-left:8px}fieldset{margin:0;border:0;padding:0}select{width:100%;margin:12px 0 16px}label{display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}input{width:100%;accent-color:#ffac72;grid-column:1/-1;margin:0;cursor:pointer}
 #timeline{display:flex;align-items:center;gap:16px;margin-top:18px}#timeline button{min-width:72px}time{white-space:nowrap}p{font-size:13px;line-height:1.85;color:#b8bfc8}b{font-weight:530}
 @media(min-width:761px){main,aside{height:100dvh}aside{overflow-y:auto}#readout:not(:empty){position:sticky;top:0;z-index:2;background:#191c21;padding:8px 0}main{min-height:350px}}
 @media(max-width:760px){body{grid-template-columns:1fr}main{height:56dvh;min-height:355px}aside{padding:18px 24px}footer small{font-size:10px}#timeline{margin-top:10px;gap:8px}#timeline button{min-width:52px}}
 #readout{font:12px/1.9 ui-monospace,monospace;color:#d9e0e5;white-space:pre-wrap}
 #layers{margin-top:5px}#readout strong{color:#ffc38d;font-weight:500}
-#views{display:flex;gap:5px;margin:0 0 12px}#views button{padding:7px 9px;font-size:13px}#credit{font-size:11px;line-height:1.55;color:#abb1bc}#credit a{color:inherit}
+#views{display:flex;gap:5px;margin:0 0 12px}#stops{display:flex;gap:6px;flex-wrap:wrap}#stops button,#views button{padding:7px 9px;font-size:13px}#credit{font-size:11px;line-height:1.55;color:#abb1bc}#credit a{color:inherit}
 select{max-width:100%;font-size:13px}#readout{overflow-wrap:anywhere}aside{min-width:0}
 </style>
-<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>07 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
+<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>08 / BOTH HANDS &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
 <footer><small>ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small><div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time></div></footer></main>
 <aside><small>PERFORMANCE</small>
-<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>旧版 · 接触力の指定</option><option>手動操作</option><option>握り・一本指・二本指</option><option>親指の対立と母指球</option><option selected>指で弾く · 接触から計算</option></select>
+<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>旧版 · 接触力の指定</option><option>手動操作</option><option>握り・一本指・二本指</option><option>親指の対立と母指球</option><option>指で弾く · 接触から計算</option><option selected>両手でタイピング</option></select>
 <small>DISPLAY</small>
 <select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option>骨格と筋腱</option><option>接触位置と重心</option><option>筋腱のみ</option><option>皮膚の輪郭と内部</option><option selected>無地の立体</option><option>シルエット</option></select>
 <div id="selector"><small>MUSCLE</small><select aria-label="筋肉の選択" id="part"><option value="-1">すべての筋群</option></select></div>
 <div id="views"><button>手の甲</button><button>掌</button><button>側面</button><button>全体</button></div>
-<div id="readout"></div>
+<div id="stops"></div><div id="readout"></div>
 <fieldset id="controls"></fieldset><p id="about"></p><button id="again">初期値に戻す</button><button id="save">透過PNG</button><p id="credit">BodyParts3D © Database Center for Life Science · <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 JP</a><br>右上肢の形状を加工し、独自の関節モデルに適合。筋群の色分けと収縮は近似です。</p></aside>
 <script>
 (async()=>{
@@ -66,20 +66,24 @@ layout(location=2) in float pigment;
 layout(location=3) in vec4 material;
 out vec4 ref;
 uniform vec4 lens;uniform float tilt;
-uniform vec3 center;
+uniform vec3 center;uniform int paired;out vec3 world;
 out vec3 N;out float m;
 vec3 rotate(vec3 p){
 float c=cos(lens.x),s=sin(lens.x),a=cos(lens.y),b=sin(lens.y);
+if(paired==1){
+  vec3 t=vec3(c*p.x+s*p.y,-s*p.x+c*p.y,p.z);
+  return vec3(t.x,t.y*a+t.z*b,t.z*a-t.y*b);
+}
 vec3 q=vec3(p.y,-p.x,p.z);
 vec3 r=vec3(q.x*c+q.z*s,q.y,q.z*c-q.x*s);
 vec3 p1=vec3(r.x,r.y*a+r.z*b,r.z*a-r.y*b);
 
  float ct=cos(tilt),st=sin(tilt);return vec3(ct*p1.x-st*p1.y,st*p1.x+ct*p1.y,p1.z);}
-void main(){vec3 pos=rotate(v-center);gl_Position=vec4(pos.xy*lens.zw,-pos.z*.001,1);N=rotate(normal);m=pigment;ref=material;}`);
+void main(){world=v;vec3 pos=rotate(v-center);gl_Position=vec4(pos.xy*lens.zw,-pos.z*.001,1);N=rotate(normal);m=pigment;ref=material;}`);
 shader(g.FRAGMENT_SHADER,`#version 300 es
 precision highp float;
 in vec3 N;in float m;in vec4 ref;
-uniform sampler2D backTex,palmTex;uniform int layer;
+in vec3 world;uniform sampler2D backTex,palmTex,legends;uniform int layer;
 out vec4 color;
 float nail=0.,edge=0.,moon=0.;
 void plate(vec3 origin,vec3 u,vec3 w,vec2 rad){
@@ -94,6 +98,13 @@ void plate(vec3 origin,vec3 u,vec3 w,vec2 rad){
 }
 void main(){
  vec3 n=normalize(N);
+ if(m>=19.){
+   vec3 base=m<20.5?vec3(.19,.21,.25):m<21.5?vec3(.43,.46,.5):vec3(1.,.53,.3);
+   float ink=texture(legends,vec2(world.x+140.,60.-world.y)*6./vec2(2048.,768.)).a;
+   if(m>20.5&&n.z>.15)base=mix(base,vec3(.99),ink);
+   color=vec4(base*(.51+.54*max(0.,dot(n,normalize(vec3(-.35,.44,1.))))),1.);
+   return;
+ }
  if(layer==7){color=vec4(0.,0.,0.,1.);return;}
  if(layer==6){
    if(n.z<0.)n=-n;
@@ -251,8 +262,92 @@ function drawAtlas(layer){
 }
 
 let live=false,wrinkles=1,mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
-const home=()=>{yaw=mode==1?.776:mode>=3?-.25:3.28;pitch=mode==1?.751:mode>=3?0:.19;zoom=mode==1||mode>=3?1.30:1.02};
+const home=()=>{if(mode===6){yaw=-.14;pitch=.5;zoom=1;return}yaw=mode==1?.776:mode>=3?-.25:3.28;pitch=mode==1?.751:mode>=3?0:.19;zoom=mode==1||mode>=3?1.30:1.02};
+function skinNormals(){
+ for(let j=0;j<skinIndices;j+=3){
+  let i=3*indices[j],b=3*indices[j+1],c=3*indices[j+2];
+  let x=xyz[b]-xyz[i],y=xyz[b+1]-xyz[i+1],z=xyz[b+2]-xyz[i+2],u=xyz[c]-xyz[i],v=xyz[c+1]-xyz[i+1],w=xyz[c+2]-xyz[i+2];
+  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+  norms[i]+=nx;norms[i+1]+=ny;norms[i+2]+=nz;
+  norms[b]+=nx;norms[b+1]+=ny;norms[b+2]+=nz;
+  norms[c]+=nx;norms[c+1]+=ny;norms[c+2]+=nz;
+ }
+}
+const pairedLoc=g.getUniformLocation(prog,'paired');
+let legendsReady=false;
+function legends(keys){
+ const c=document.createElement('canvas');c.width=2048;c.height=768;
+ const ctx=c.getContext('2d');
+ ctx.fillStyle='white';ctx.textBaseline='middle';ctx.textAlign='center';
+ const special=['','~','DEL','TAB','\\','CAPS','RETURN','SHIFT','CTRL','FN','ALT','CMD'];
+ for(const [code,x,y] of keys){
+   const label=special[code]??String.fromCharCode(code).toUpperCase();
+   ctx.font='bold '+(label.length<2?29:18)+'px sans-serif';
+   ctx.fillText(label,(x+140)*6,(60-y)*6);
+ }
+ g.activeTexture(g.TEXTURE2);g.bindTexture(g.TEXTURE_2D,g.createTexture());
+ g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,c);g.generateMipmap(g.TEXTURE_2D);
+ g.uniform1i(g.getUniformLocation(prog,'legends'),2);legendsReady=true;
+}
+function drawBoard(keys){
+ if(!legendsReady)legends(keys);
+ let j=0;
+ function block(x,y,w,h,z,bottom,kind){
+   const ring=(level,inset)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>[x+u*(w/2-inset),y+v*(h/2-inset),level]);
+   const a=ring(bottom,0),b=ring(z-.75,0),c=ring(z,.8);
+   function face([p,q,r,s],n){
+     for(let point of [p,q,r,p,r,s]){
+       xyz.set(point,3*j);norms.set(n,3*j);colors[j++]=kind;
+     }
+   }
+   face(c,[0,0,1]);face(a,[0,0,-1]);
+   [[0,-1],[1,0],[0,1],[-1,0]].forEach(([u,v],i)=>{
+      const next=(i+1)%4;
+      face([a[i],a[next],b[next],b[i]],[u,v,0]);
+      face([b[i],b[next],c[next],c[i]],[u,v,1]);
+   });
+ }
+ block(17,0,301,106,-7,-19,20);
+ for(const [,x,y,w,depth] of keys)block(x,y,w,17,-depth,-9,depth>=1?22:21);
+ upload(j);g.drawArrays(g.TRIANGLES,0,j);
+ colors.fill(0,0,j);
+}
+function upload(size){
+ [xyz,norms,colors].forEach((a,i)=>{
+   g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);
+   g.bufferSubData(g.ARRAY_BUFFER,0,a,0,size*(i===2?1:3));
+ });
+}
+function drawTyping(){
+ const ptr=e.typing_frame(Math.floor(tick),wrinkles);
+ const data=new Float32Array(e.memory.buffer,ptr);
+ const base=count*6;
+ const [entered,side,digit,key,force,total]=data.subarray(base,base+6);
+ const start=base+6,end=start+5*total;
+ const keys=Array.from({length:total},(_,i)=>data.subarray(start+5*i,start+5*i+5));
+ const typed=String.fromCharCode(...data.subarray(end,end+entered));
+ const finger=key<0?'離鍵':(side?'右':'左')+['親指','人差し指','中指','薬指','小指'][digit]+'　'+(keys[key][0]===32?'SPACE':String.fromCharCode(keys[key][0]).toUpperCase());
+ $('#readout').textContent='› '+typed+'▏\n'+finger+'　'+(keys[key]?.[4]??0).toFixed(2)+' mm　'+force.toFixed(2)+' N';
+ const layer=display.selectedIndex;
+ g.uniform1i(layerLoc,layer);
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(devicePixelRatio,2);
+ if(canvas.width!==Math.round(w*d)||canvas.height!==Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
+ g.viewport(0,0,canvas.width,canvas.height);
+ const z=zoom*Math.min(w/365,h/295);
+ g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,12,-55,18);
+ canvas.style.background=layer===7?'white':'';
+ g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+ if(layer!==7)drawBoard(keys);
+ for(let i=0;i<2;i++){
+   xyz.set(data.subarray(i*3*count,(i+1)*3*count));
+   norms.fill(0);skinNormals();
+   if(i===0)for(let j=0;j<3*count;j++)norms[j]=-norms[j];
+   upload(count);g.drawElements(g.TRIANGLES,skinIndices,g.UNSIGNED_INT,0);
+ }
+}
 function draw(dt){
+ g.uniform1i(pairedLoc,Number(mode===6));
+ if(mode===6){drawTyping();return}
  let p=e.frame(live?5:mode,mode==2?Math.round(dt*2400):Math.floor(tick));
  const fp=e.fine_frame(wrinkles);let pose=new Float32Array(e.memory.buffer,p,n*3+26);
  const metadata=pose.subarray(3*n+6);
@@ -305,11 +400,7 @@ function draw(dt){
     output.textContent=(note?note+'\n':'')+line;
  }
  xyz.set(new Float32Array(e.memory.buffer,fp,3*count));
- for(let j=0;j<skinIndices;j+=3){
-  let i=3*indices[j],b=3*indices[j+1],c=3*indices[j+2];
-  let x=xyz[b]-xyz[i],y=xyz[b+1]-xyz[i+1],z=xyz[b+2]-xyz[i+2],u=xyz[c]-xyz[i],v=xyz[c+1]-xyz[i+1],w=xyz[c+2]-xyz[i+2];
-  for(let l of [i,b,c]){norms[l]+=y*w-z*v;norms[l+1]+=z*u-x*w;norms[l+2]+=x*v-y*u;}
- }
+ skinNormals();
  if(mode==1){
   let [x,y,z,u,v,w]=pose.slice(3*n);let r=Math.hypot(u,v)||1;
   for(let i=0;i<stride;i++){
@@ -341,6 +432,7 @@ function draw(dt){
 }
 let dirty=true;display.onchange=chosen.onchange=()=>dirty=true;
 $('#views').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+ if(mode===6){yaw=[0,0,0,-.1][i];pitch=[0,Math.PI,1.4,.55][i];zoom=i===3?.7:1;dirty=true;return}
  yaw=mode==1||mode>=3?.08:3.21;
  pitch=[.12,Math.PI,-1.34,.15][i]+(mode==1||mode>=3?Math.PI:0);
  zoom=i===3?.76:1.13;dirty=true;
@@ -357,9 +449,30 @@ function slider(name,value,min,max,step,set,parent=$('#controls')){
  Object.assign(input,{min,max,step,value});out.value=value;
  input.setAttribute("aria-label",name);input.oninput=()=>{out.value=input.value;set(Number(input.value))};parent.append(label);
 }
+function stops(){
+ const host=$('#stops');host.replaceChildren();
+ const button=(label,action)=>{
+   const b=document.createElement('button');b.textContent=label;
+   b.onclick=()=>{tick=action();animate(false);dirty=true};
+   host.append(b);
+ };
+ if(mode===3){
+   for(const [label,t] of [['握り切る',3200],['一本指',5700],['二本指',7100]])button(label,()=>t);
+ }else if(mode===6){
+   const marks=[];
+   for(let i=0;e.typing_strike(i)<=e.typing_ticks();i++)marks.push(e.typing_strike(i));
+   button('← 前の打鍵',()=>marks.findLast(t=>t<tick)??0);
+   button('次の打鍵 →',()=>marks.find(t=>t>tick)??e.typing_ticks());
+ }else if(live){
+   for(const [label,t] of [['送り',456],['受け',1536],['握り直し',4440]])button(label,()=>t);
+ }
+}
 function reset(){
  document.querySelector('aside').scrollTop=0;live=$('#mode').selectedIndex===5;mode=live?1:$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.45:1;
- e.reset(1,0,mass,balance,gain);home();animate(true);seek.max=mode==1?4487:mode>=3?12099:14399;
+ e.reset(1,0,mass,balance,gain);stops();home();animate(true);for(const o of display.options)o.disabled=mode===6&&![0,6,7].includes(o.index);
+ if(display.selectedOptions[0].disabled)display.selectedIndex=6;
+ if(mode===6)$('#selector').hidden=true;
+ seek.max=mode===6?e.typing_ticks():mode==1?4487:mode>=3?12099:14399;
  $('#timeline').style.display=mode==2?'none':'flex';$('#controls').innerHTML='';
  wrinkles=1;slider("皮膚の伸縮によるシワ",1,0,1.5,.05,v=>{wrinkles=v;dirty=true});
  if(mode!=2)slider('再生速度 ×',speed,.1,1.5,.05,v=>speed=v);
@@ -392,7 +505,7 @@ function reset(){
   slider(name+' '+joint,0,-.6,.6,.01,v=>e.control(10+3*d+j,v),more)
  }));
 }
- $('#about').textContent=live?'指先の目標位置を入力し、ペンの動きを計算します。爪の寄与は押す力の内数です。数値はモデルの推定値です。摩擦係数を0.20に下げて、同じ指の動きでの違いを確認できます。落下時は床を設けていません。':['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','0.22〜0.65秒で一回転。その後は軸を立てて指を掛け替えます。接触表示では緑が指の接点、橙の線が回転中の重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。','指の屈伸を確認するための姿勢です。停止してシワの量を変え、同じ角度で比較できます。','親指の付け根からの回旋と、母指球のふくらみ、縦じわの変化を確認できます。'][mode];
+ $('#about').textContent=mode===6?'左右の指で例文を打ちます。キーの沈みと推定荷重を表示します。シルエットに切り替えると手だけを切り出せます。':live?'指先の目標位置を入力し、ペンの動きを計算します。爪の寄与は押す力の内数です。数値はモデルの推定値です。摩擦係数を0.20に下げて、同じ指の動きでの違いを確認できます。落下時は床を設けていません。':['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','0.22〜0.65秒で一回転。その後は軸を立てて指を掛け替えます。接触表示では緑が指の接点、橙の線が回転中の重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。','指の屈伸を確認するための姿勢です。停止してシワの量を変え、同じ角度で比較できます。','親指の付け根からの回旋と、母指球のふくらみ、縦じわの変化を確認できます。'][mode];
 }
 $('#save').onclick=()=>{
  if(mode!==2)animate(false);
@@ -403,7 +516,7 @@ $('#save').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),3000);
  });
 };
-play.onclick=()=>{if(live&&tick>=+seek.max)tick=0;animate(!playing)};$('#mode').onchange=reset;$('#again').onclick=reset;
+play.onclick=()=>{if((live||mode===6)&&tick>=+seek.max)tick=0;animate(!playing)};$('#mode').onchange=reset;$('#again').onclick=reset;
 window.onresize=()=>dirty=true;
 seek.oninput=()=>{dirty=true;tick=+seek.value;animate(false)};
 reset();
@@ -411,8 +524,8 @@ function step(now){
  const dt=Math.min(.06,(now-last)/1000);last=now;
  if(playing&&mode!=2){
     tick+=dt*2400*speed;
-    if(live&&tick>=+seek.max){tick=+seek.max;dirty=true;animate(false)}
-    if(!live)tick%=+seek.max+1;
+    if((live||mode===6)&&tick>=+seek.max){tick=+seek.max;dirty=true;animate(false)}
+    if(!live&&mode!==6)tick%=+seek.max+1;
  }
  seek.value=tick;$('time').textContent=(tick/2400).toFixed(3)+' s';
  if(playing||mode===2||dirty){draw(dt);dirty=false}requestAnimationFrame(step)

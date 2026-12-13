@@ -44,6 +44,9 @@ fn main() -> std::io::Result<()> {
             0.
         };
         let mut points = detail.pose(frame, 1., 1., opp);
+        if path.ends_with("gestures") {
+            hand_motion::gestures::settle(&detail.material, &mut points, t);
+        }
         if pen {
             hand_motion::contact::fit(
                 &detail.faces,
