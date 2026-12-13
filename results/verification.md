@@ -2,7 +2,16 @@
 
 2026-12-13。Rust 1.100.1、glam 0.30.10、Linux x86_64 と wasm32-unknown-unknown。開発方針の参照は [aude-skills v0.17.1](https://github.com/rebuildup/aude-skills/releases/tag/v0.17.1)。次回の参照版は着手時に解決する。
 
-## 0.3.0 で検証した範囲
+## 0.4.0 の内部構造
+
+標準右手の6秒間を24 fpsで出力。骨29部品と筋腱35部品で41,009頂点、80,826三角形。骨格・筋腱・皮膚は同じフレームを参照する。個別部品は assets/atlas.csv を参照。開発時に参照した版のツリーは a62e7fe6925d562abbb9c050d168265e5b6a9a3f。
+
+- 全144コマで内部構造のRustとWASMの頂点差は0 mm。保存後のBlenderから再度読み取った64部品の制御頂点は最大0.000031 mm差。細分化後の頂点には同一性を要求しない。
+- 6姿勢で各骨に含まれる三角形の先頭辺の長さを基準姿勢と比較し、0.0001 mm未満の差を確認。14件のreleaseテスト、Clippy、rustfmt、操作画面の6表示・筋選択・透過PNG書き出しを確認した。
+- 人差し指の第2関節を基準に、15 mm手首側・関節位置・11 mm指先側の幅を、同じ開いた姿勢（0始まり62コマ）で比較。旧版 18.31 / 19.73 / 15.97 mm、新版 16.67 / 18.92 / 14.40 mm。基節骨と中節骨を含む面の法線方向の制御メッシュ断面幅。特定の人の実測値ではない。
+- 全144コマの骨および筋腱の各頂点から、最寄りの皮膚四角形中心の接平面までの符号付き距離を調べた。正が外側。最大値は骨 −0.496 mm、筋腱 −0.319 mm。前腕の切断端付近（Yが−219 mm以下）は除外。制御面による近似検査であり、内部組織同士の接触や表面の厳密な包含判定ではない。校正にはこの動作の11姿勢を利用したため、未見の動作を保証する値ではない。ペンと手動操作の内部構造に対してはこの検査をしていない。
+
+## 継続検証したペン演技と皮膚
 
 対象は標準体格の右手、前腕の開閉144コマと親指一周84コマ。前版 9fa9ed4 ではペンの重心が移動せず、指と軸の距離補正は0.4 mmの隙間を作っていた。今回の比較に使う座標は mm、時刻は動画の上映時間を0.24倍したシミュレーション時刻。
 
@@ -17,10 +26,10 @@
 
 | 検査 | 結果 |
 | --- | --- |
-| 皮膚の細分化後の頂点と半径5 mmの軸の最短距離 | 荷重中の範囲は親指 −0.337〜+0.043 mm、人差し指 −0.301〜+0.051 mm、中指 −0.207〜+0.052 mm |
-| 力の作用点から細分化した皮膚の最近接面まで | 最大で親指0.5151 mm、人差し指0.3616 mm、中指0.1271 mm |
+| 皮膚の細分化後の頂点と半径5 mmの軸の最短距離 | 荷重中の範囲は親指 −0.336〜+0.043 mm、人差し指 −0.295〜+0.051 mm、中指 −0.207〜+0.052 mm |
+| 力の作用点から細分化した皮膚の最近接面まで | 最大で親指0.5154 mm、人差し指0.3616 mm、中指0.1271 mm |
 | 爪とペンの交差 | ベベル・金属帯を含む保存シーンの84コマで0件 |
-| 手首付近7断面の投影面積比 | 前腕動作で基準の99.58〜100.11%。体積保存の証明には使えない |
+| 手首付近7断面の投影面積比 | 前腕動作で基準の99.65〜100.31%。体積保存の証明には使えない |
 | 皮膚の制御メッシュの非隣接三角形同士の交差 | 228コマで該当フレーム0。細分化後の全表面・任意姿勢・コマ間は対象外 |
 | RustとWASMの頂点出力 | 228コマで差0 mm。ペンの中心または単位軸成分の差は最大3.71×10⁻⁶ |
 | Blenderの保存後再読込 | 228コマの皮膚の制御頂点は最大0.000016 mm差。両テクスチャの埋め込み、ペンの中心と軸も確認 |
@@ -36,6 +45,8 @@ blender -b --python-exit-code 1 -P tools/check_surface.py -- output/study.bin ou
 blender -b --python-exit-code 1 -P tools/clearance.py -- output/turn
 blender -b output/scene/turn.blend --python-exit-code 1 -P tools/check_contacts.py -- output/turn
 python tools/verify_turn.py output/turn
+# 旧版 d4c8c3d の出力を previous に置いた場合
+python tools/finger_widths.py previous/study.bin output/study.bin
 python tools/sections.py assets/right.bin output/study.bin
 python tools/sections.py assets/right.bin output/turn.bin
 python tools/diagnostic.py output/turn output/analysis.mp4
@@ -43,4 +54,4 @@ python tools/diagnostic.py output/turn output/analysis.mp4
 
 診断動画はMatplotlib、FFmpegとNoto Sans CJKを用いる。フォントのパスはLinuxのもの。線は関節中心を結び、丸は力の作用点、橙は重心と軸尾。CSVの turn は軸の幾何中心と方向、turn-trace は重心・合力・平均圧力、turn-bones は各コマの親指から小指まで各4点、turn-loads は手に働く力と各関節中心に対するモーメント。study.joints は各指5点の位置と4つの筋群の張力。親指の最初の2点は同じ基部を指す。
 
-Rustのreleaseテスト13件、両ターゲットのClippy、rustfmt、WASMの後方シーク、Chromiumでの3モードと透過PNG保存を確認。配布MP4を最後までデコードし、ProRes 4444の全フレームでアルファの最小・最大を確認した。実写一致、実手の運動計測との一致、実機でのAfter Effects読み込み、極端な手動姿勢の非貫通は未検証。
+Rustのreleaseテスト14件、両ターゲットのClippy、rustfmt、WASMの後方シーク、Chromiumでの3モードと透過PNG保存を確認。今回の比較MP4は確認用。透過素材はBlenderシーンとPNGで提供。実写一致、実手の運動計測との一致、実機でのAfter Effects読み込み、極端な手動姿勢の非貫通は未検証。

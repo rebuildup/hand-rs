@@ -256,3 +256,35 @@ fn load_at_each_joint_matches_contact_wrench() {
         }
     }
 }
+
+#[test]
+fn atlas_has_rigid_bones_and_normalized_bind_weights() {
+    let atlas = atlas::Atlas::default();
+    let mut bone_ids = std::collections::BTreeSet::new();
+    for a in &atlas.records {
+        assert!(a.iter().all(|x| x.is_finite()));
+        assert!((a[7..11].iter().sum::<f32>() - 1.).abs() < 1e-5);
+        if a[11] == 0. {
+            bone_ids.insert(a[3] as usize);
+            assert_eq!(a[7], 1.);
+        }
+    }
+    assert_eq!(bone_ids.len(), 29);
+    let mut state = State::default();
+    let mut vertices = Vec::new();
+    for tick in [0, 3200, 5600, 9100, 10100, 14300] {
+        state.advance(Body::default(), tick, study);
+        atlas.deform(&Skeleton::new(Body::default(), &state), &mut vertices);
+        assert!(vertices.iter().all(|x| x.is_finite()));
+        for &[i, j, _] in &atlas.faces[..atlas.bone_faces] {
+            let point = |a: &[f32]| V::new(a[0] as f64, a[1] as f64, a[2] as f64);
+            let delta = |index: u32| {
+                let k = index as usize;
+                (point(&atlas.records[k]), point(&vertices[k * 3..]))
+            };
+            let (a, b) = delta(i);
+            let (c, d) = delta(j);
+            assert!((a.distance(c) - b.distance(d)).abs() < 0.0001);
+        }
+    }
+}

@@ -1,4 +1,4 @@
-# Hand Motion 0.3.0
+# Hand Motion 0.4.0
 
 肘付近から指先までの右手を動かす Rust ライブラリと WASM 試作。出力したメッシュを Blender で撮影できる。外部通信なしで動くデモは **dist/hand-motion.html**。WebGL 2 と WebAssembly が使えるブラウザで開く。
 
@@ -6,14 +6,21 @@
 
 - **前腕と指の連動**　手首を反らす、能動的に指を伸ばす、順に曲げる、脱力するという6秒間の試作。ドラッグで回転、ホイールで拡大、ダブルクリックで視点を戻す。
 - **親指の周りを一回転**　質量12 g、長さ148 mm、半径5 mm、軸の中央からペン先寄り4 mmに重心がある。最初は0.24倍速。表示を「接触位置と重心」にすると、緑で接点、橙で重心とその履歴を表示する。再生バーで約0.27秒へ進めて中指の送り、0.37秒で親指だけの支持、0.49秒で人差し指の受けを確認できる。質量、重心、中指の力を変更すると最初から計算し直す。
-- **内部表示**　「骨格と関節」は各骨の長軸を太さのある形で表す。「骨格・筋腱の経路」は深層と浅層の屈筋、伸筋、手内筋の経路も重ねる。皮膚の内側の模式表示で、奥の骨や筋を見やすくするため手前の皮膚やペンによる遮蔽は省いている。
+- **内部表示**　初期値は「骨格と筋腱」。骨格だけ、筋腱だけ、皮膚、皮膚の輪郭と内部を切り替えられる。赤は筋腹、白は腱や腱膜の近似色。筋肉欄は全部と個別35件を用意した。特に「深指屈筋」と「浅指屈筋」を切り替え、掌側から指の屈伸を見ると経路を比較しやすい。「皮膚の輪郭と内部」は内部を透視できるように深度をリセットして描く。貫通の検査には使えない。
 - **手動操作**　手首を反らすと受動的に指が曲がる。各指の指令を負側へ調整すると連動に逆らって伸ばせる。「関節ごとの微調整」で15個の追加指令を調整する。「透過PNG」は現在のWebGL画面を透過で保存する。プレビュー用のシェーダーでは爪の厚み、間接光、皮膚の散乱を簡略化している。
 
 ## 手の構造と指令
 
 掌をくぼめると薬指側と小指側の中手骨がそれぞれの基部から動く。四指の関節ごとに基準姿勢の骨の方向と屈曲方向から軸を作る。開閉では深指屈筋・浅指屈筋・伸筋・手内筋の張力に、各関節でのモーメントアームを掛けてトルクにする。浅指屈筋のDIPへの直接作用はゼロ。親指は別の簡略化した対立・屈伸モデルを使う。筋の係数・関節中心は作画用の推定値。
 
-手首は長さ64 mmの円弧でつなぎ、手と皮膚が同じ座標系を使う。手背の中手骨頭と腱の間のくぼみ、掌の母指球・小指球、前腕の張りが関節姿勢や筋活動に応じて変化する。筋腹と腱の立体は経路を示すためのもの。皮膚は材料座標に基づく局所変形で、筋と骨が皮下で互いに滑る体積計算や、手根骨同士の衝突は扱わない。
+手首は長さ64 mmの円弧でつなぎ、手と皮膚が同じ座標系を使う。指の関節間では骨の軸に対して側面と背面を別々に絞る。掌側は指腹に厚みを残し、爪の座面と末端の接触部を保つ。皮膚と筋腹の近さを基準姿勢で求めた assets/envelope.bin により、局所的な前腕の張りと掌の隆起を屈筋群・伸筋群・手内筋の動きに連動させる。
+
+## 立体データと動きの関係
+
+- [出典と利用条件](notices/anatomy.md) と [部品台帳](assets/atlas.csv)。BodyParts3D 4.3 の骨29部品、筋・腱を含む35部品を使用。部品単位で複数の筋を含む場合と、同じ筋の部位を分けた場合がある。筋の数を35と数えているわけではない。
+- 骨は個別の剛体変換。前腕は橈骨と尺骨の回転を各骨に与え、手根骨は2列に分けて姿勢を近似する。筋肉は近傍の最大4本の参照枠に追随させ、筋群ごとの活動で筋腹の断面を調整する。色の境界は位置に基づく。手根骨同士の接触、腱鞘内での滑走、各筋線維の負荷、靭帯、筋膜、神経と血管は解いていない。皮膚と内部は別の原型から位置合わせした。
+- Rust は atlas::Atlas::default() を用い、deform(&rig, &mut xyz) が内部の頂点を mm で返す。WASM は frame を先に呼び、同じモードの atlas_frame で内部の f32 xyz を取得する。atlas_data が指すデータは u32 の頂点数・三角形数・骨の三角形数、16個の f32 からなる各頂点のレコード、各三角形の u32 インデックス3個の順。バッファを保持するときは次の呼び出し前にコピーする。旧経路の線分出力も互換性のため残している。
+- 映像と同じ動作のBlenderシーンではコレクション01〜04を切り替える。可視性とレンダーの両方を切り替えること。形状は144コマにベイクしてあり、骨と筋肉も個別のオブジェクト。動作を設計するときはRustか操作デモを使う。
 
 ## ペンと指先の関係
 
@@ -57,6 +64,7 @@ cargo run --release --offline --example bake -- output/study.bin
 cargo run --release --offline --example turn -- output/turn
 cargo run --release --offline --example loads > output/turn-loads.csv
 cargo run --release --offline --example spin
+cargo run --release --offline --example atlas -- output/atlas.bin
 node tools/check.mjs output
 ```
 
@@ -93,3 +101,19 @@ blender -b output/scene/turn.blend --python-exit-code 1 -P tools/check_blend.py 
 ## 出典
 
 Blender Studio / community contributors の Human Base Meshes v1.4.1（CC0）に含まれる右手を加工。前腕は断面を補間して延長した。[出典・加工記録](notices/mesh.md) と [glam のライセンス](notices/glam-MIT.txt) を同梱。
+
+## 内部構造と皮膚を同時に出力する
+
+上記の study.bin、atlas.bin、scene/study.blend の生成後に実行する。比較動画はPython、NumPy、SciPy、ModernGL、EGL、Pillow、FFmpegを使用。Blender用のスクリプトは比較動画用のPython環境に依存しない。
+
+```sh
+python tools/compare.py output output/hand-layers.mp4 --scale 2 --height 900
+python tools/compare.py output output/forearm-layers.mp4 --arm --scale 2 --height 1000
+python tools/compare.py output output/back.png --scale 2 --height 1440 --roll 3.15 --frame 62
+python tools/compare.py output output/palm.png --scale 2 --height 1440 --roll .02 --frame 58
+python tools/envelope.py output
+blender -b output/scene/study.blend -t 4 --python-exit-code 1 -P tools/blender_atlas.py -- output/atlas.bin output/scene/hand-anatomy.blend
+blender -b output/scene/hand-anatomy.blend --python-exit-code 1 -P tools/check_atlas.py -- output/atlas.bin
+```
+
+アトラス自体を作り直す場合だけ、台帳と同一のOBJファイルを FJ番号.obj 形式で配置し、trimesh と SciPy を導入する。tools/fit_atlas.py にそのディレクトリを渡して一度実行し、study.bin と atlas.bin を再出力する。次に `python tools/calibrate.py output` と atlas.bin の再出力を1組として2回行う。最後にWASMとHTMLを再生成する。校正は内部の基準形状を上書きするので配布済みのファイルに追加実行しない。

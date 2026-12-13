@@ -30,3 +30,15 @@ for (const [mode,name,step,n] of [[0,'study',100,144],[1,'turn',24,84]]){
 }
 assert.equal(e.control(5,.8),1);
 assert.notDeepEqual(sample(2,1200),sample(2,1200));
+const count=new Uint32Array(e.memory.buffer,e.atlas_data(),3)[0];
+const reference=new Float32Array(readFileSync(process.argv[2]+'/atlas.bin').buffer);
+assert.equal(reference.length,144*count*3);
+let maxDelta=0;
+for(let frame=0;frame<144;frame++){
+  e.frame(0,frame*100);
+  const ptr=e.atlas_frame(0);
+  const x=new Float32Array(e.memory.buffer,ptr,3*count);
+  for(let j=0;j<x.length;j++)maxDelta=Math.max(maxDelta,Math.abs(x[j]-reference[frame*x.length+j]));
+}
+console.log('atlas max difference (mm)',maxDelta);
+assert(maxDelta<.001);

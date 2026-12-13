@@ -28,17 +28,23 @@ fn bell(delta: f64, s: f64) -> f64 {
     (-(delta / s).powi(2)).exp()
 }
 pub fn landmarks(s: &Skeleton, rest: &[Vertex], points: &mut [V]) {
-    for (p, vertex) in points.iter_mut().zip(rest) {
+    let envelope = include_bytes!("../assets/envelope.bin").as_chunks::<12>().0;
+    assert_eq!(rest.len(), envelope.len());
+    for ((p, vertex), sample) in points.iter_mut().zip(rest).zip(envelope) {
+        let [flex, ext, intrinsic] = sample
+            .as_chunks::<4>()
+            .0
+            .first_chunk::<3>()
+            .unwrap()
+            .map(|a| f32::from_le_bytes(a) as f64);
         let r = vertex.p;
         let b = s.body.size();
         if r.y < -26. {
             let roll = Q::from_rotation_y(s.roll * ease(-247., -32., r.y));
             let along = bell(r.y, 120.) * ease(-26., -74., r.y);
             let radial = V::new(r.x - 2., 0., r.z + 4.).normalize_or_zero();
-            let angle = radial.z.atan2(radial.x);
-            let flex = bell(angle - 1.12 + 0.002 * r.y, 0.47);
-            let ext = bell(angle + 1.25 - 0.002 * r.y, 0.53);
-            *p += roll * radial * b * along * (flex * s.flexor + ext * s.extensor) * 2.4;
+            let tension = flex * s.flexor + ext * s.extensor;
+            *p += roll * radial * b * along * (2.8 * tension + 0.92 * (flex + ext - 0.6));
             continue;
         }
         if r.y < 8. || r.y > 120. {
@@ -46,6 +52,9 @@ pub fn landmarks(s: &Skeleton, rest: &[Vertex], points: &mut [V]) {
         }
         let back = ease(3., -7., r.z);
         let mut lift = 0.;
+        let support =
+            intrinsic * (s.cup + 0.65 * s.opposition) * ease(6., 25., r.y) * ease(93., 65., r.y);
+        *p += s.wrist * V::Z * b * support * (1.7 * ease(2., 12., r.z) - 0.55 * back);
         for (d, chain) in REST.iter().enumerate().skip(1) {
             let head = V::from_array(chain[0]);
             let base = V::from_array(BASE[d]);
@@ -218,4 +227,47 @@ pub fn segments(s: &Skeleton) -> Vec<[f32; 8]> {
         }
     }
     lines
+}
+
+/// Sculpt the phalangeal shafts in material coordinates. Avoid changing the
+/// nail seat or the distal contact patch. The head is wider than the shaft;
+/// the extensor side is shallow, the palmar pads retain their thickness.
+pub fn contour(vertex: &Vertex) -> V {
+    let p = vertex.p;
+    let d = (0..5)
+        .max_by(|&i, &j| vertex.weights[i].total_cmp(&vertex.weights[j]))
+        .unwrap();
+    let w = ease(0.72, 0.998, vertex.weights[d]);
+    if w == 0. {
+        return p;
+    }
+    let a = REST[d].map(V::from_array);
+    let span = (a[2] - a[0]).normalize();
+    let x = (p - a[1]).dot(span);
+    let l = (a[2] - a[1]).dot(span);
+    let first = if d == 0 { 14. } else { 31. };
+    let weight = w * ease(-first, -first + 14., x) * ease(l + 2., l - 5., x);
+    if weight == 0. {
+        return p;
+    }
+    let normal = if d == 0 {
+        V::new(-0.76, 0.64, 0.1)
+    } else {
+        V::Z
+    };
+    let side = span.cross(normal).normalize();
+    let palm = side.cross(span).normalize();
+    let q = if x < 0. { a[0] } else { a[2] } - a[1];
+    let offset = p - a[1] - q * (x / q.dot(span));
+    let (u, z) = (offset.dot(side), offset.dot(palm));
+    let head = bell(x, 8.0);
+    let distal = bell(x - l, 5.);
+    let shaft = (1. - head) * (1. - distal);
+    let width = if d == 1 { 0.115 } else { 0.082 };
+    let lateral = -width * shaft * u - 0.038 * head * u;
+    let dorsal = ease(1., -5., z);
+    let plane = -z * (0.099 + 0.051 * shaft) * dorsal;
+    let ridge = -dorsal * (0.76 * bell(u, 2.45) + 0.86 * head * bell(u, 5.4));
+    let pad = -z * ease(1., 6., z) * (0.067 * shaft + 0.115 * bell(x - 1.4, 2.7));
+    p + weight * (side * lateral + palm * (plane + ridge + pad))
 }

@@ -25,7 +25,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 -->
-<title>Hand Motion · Study 03</title>
+<title>Hand Motion · Study 04</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12151a;color:#ecebe6;font:14px system-ui,sans-serif}
 body{display:grid;grid-template-columns:1fr 290px;min-height:100dvh}main{position:relative;min-height:550px;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#343e49,#14191e 78%)}
@@ -38,15 +38,19 @@ details{margin-top:16px}summary{cursor:pointer;color:#e3bd9f}#save{margin-left:8
 @media(max-width:760px){body{grid-template-columns:1fr}main{height:56dvh;min-height:355px}aside{padding:18px 24px}footer small{font-size:10px}#timeline{margin-top:10px;gap:8px}#timeline button{min-width:52px}}
 #readout{font:12px/1.9 ui-monospace,monospace;color:#d9e0e5;white-space:pre-wrap}
 #layers{margin-top:5px}#readout strong{color:#ffc38d;font-weight:500}
+#views{display:flex;gap:5px;margin:0 0 12px}#views button{padding:7px 9px;font-size:13px}#credit{font-size:11px;line-height:1.55;color:#abb1bc}#credit a{color:inherit}
+select{max-width:100%;font-size:13px}#readout{overflow-wrap:anywhere}aside{min-width:0}
 </style>
-<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>03 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
+<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>04 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
 <footer><small>ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small><div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time></div></footer></main>
 <aside><small>PERFORMANCE</small>
 <select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>親指の周りを一回転</option><option>手動操作</option></select>
 <small>DISPLAY</small>
-<select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option>骨格・筋腱の経路</option><option>接触位置と重心</option></select>
+<select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option selected>骨格と筋腱</option><option>接触位置と重心</option><option>筋腱のみ</option><option>皮膚の輪郭と内部</option></select>
+<div id="selector"><small>MUSCLE</small><select aria-label="筋肉の選択" id="part"><option value="-1">すべての筋群</option></select></div>
+<div id="views"><button>手の甲</button><button>掌</button><button>側面</button><button>全体</button></div>
 <div id="readout"></div>
-<fieldset id="controls"></fieldset><p id="about"></p><button id="again">初期値に戻す</button><button id="save">透過PNG</button></aside>
+<fieldset id="controls"></fieldset><p id="about"></p><button id="again">初期値に戻す</button><button id="save">透過PNG</button><p id="credit">BodyParts3D © Database Center for Life Science · <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 JP</a><br>右上肢の形状を加工し、独自の関節モデルに適合。筋群の色分けと収縮は近似です。</p></aside>
 <script>
 (async()=>{
 const $=s=>document.querySelector(s), canvas=$('canvas'), g=canvas.getContext('webgl2',{antialias:true});
@@ -90,6 +94,18 @@ void plate(vec3 origin,vec3 u,vec3 w,vec2 rad){
 }
 void main(){
  vec3 n=normalize(N);
+ if(m>9.5){
+    if(n.z<0.)n=-n;
+    float fiber=.5+.5*sin(ref.x*11.+8.*ref.z+.55*sin(ref.y*.57));
+    vec3 bone=vec3(.84,.697,.514);
+    vec3 meat=mix(vec3(.25,.027,.016),vec3(.62,.112,.068),.53+.29*fiber+.18*sin(ref.x*.65+ref.z));
+    vec3 hue=m<10.5?bone:mix(meat,vec3(.75,.735,.68)*(.88+.12*fiber),ref.w);
+    vec3 key=normalize(vec3(-.51,.84,.54));
+    float kd=max(0.,dot(n,key)*.79+.21);
+    float sheen=pow(max(0.,dot(n,normalize(key+vec3(0,0,1)))),26.);
+    vec3 value=hue*(.185+kd*vec3(1.08,1.,.92)+max(dot(n,normalize(vec3(.77,-.54,.35))),0.)*vec3(.36,.42,.53));
+    color=vec4(pow(value+sheen*.15+.078*pow(1.-min(n.z,1.),3.),vec3(.45455)),1.);return;
+ }
  vec2 uv=(ref.xy+vec2(60.,270.))/vec2(160.,480.);
  vec4 skin=mix(texture(backTex,uv),texture(palmTex,uv),ref.w);
  float h=skin.a;
@@ -193,8 +209,61 @@ function segment(kind,r,ax,ay,az,bx,by,bz){
 }
 const buffers=[xyz,norms,colors].map((a,i)=>{let b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,a,g.DYNAMIC_DRAW);g.vertexAttribPointer(i,i==2?1:3,g.FLOAT,false,0,0);g.enableVertexAttribArray(i);return b});
 const lens=g.getUniformLocation(prog,'lens'),center=g.getUniformLocation(prog,'center');
+// Atlas data in wasm memory: counts, 16-float vertex records, triangles.
+const ptrAtlas=e.atlas_data();
+const [nv,nt,nb]=new Uint32Array(e.memory.buffer,ptrAtlas,3);
+const bindAtlas=new Float32Array(e.memory.buffer,ptrAtlas+12,nv*16);
+const triangles=new Uint32Array(e.memory.buffer,ptrAtlas+12+64*nv,3*nt).slice();
+const parts=ATLAS_PARTS;
+const chosen=$('#part');
+for(let i=29;i<parts.length;i++){
+ const option=new Option(parts[i][0],i);
+ chosen.add(option);
+}
+const atlasVAO=g.createVertexArray();
+g.bindVertexArray(atlasVAO);
+const surfaces=new Float32Array(nv),coords=new Float32Array(nv*4),normals=new Float32Array(nv*3);
+for(let i=0;i<nv;i++){
+ surfaces[i]=10+bindAtlas[16*i+11];
+ coords.set(bindAtlas.subarray(i*16,i*16+3),i*4);
+ coords[4*i+3]=bindAtlas[16*i+12];
+}
+const atlasBuffers=[new Float32Array(nv*3),normals,surfaces,coords].map((data,i)=>{
+ const buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);
+ g.bufferData(g.ARRAY_BUFFER,data,i<2?g.DYNAMIC_DRAW:g.STATIC_DRAW);
+ g.vertexAttribPointer(i,[3,3,1,4][i],g.FLOAT,false,0,0);g.enableVertexAttribArray(i);return buf;
+});
+g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());
+g.bufferData(g.ELEMENT_ARRAY_BUFFER,triangles,g.STATIC_DRAW);
+g.bindVertexArray(null);
+function drawAtlas(layer){
+ const ptr=e.atlas_frame(mode);
+ const v=new Float32Array(e.memory.buffer,ptr,nv*3);
+ normals.fill(0);
+ for(let j=0;j<triangles.length;j+=3){
+    const a=3*triangles[j],b=3*triangles[j+1],c=3*triangles[j+2];
+    const x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2];
+    const dx=v[c]-v[a],dy=v[c+1]-v[a+1],dz=v[c+2]-v[a+2];
+    const nx=y*dz-z*dy,ny=z*dx-x*dz,nz=x*dy-y*dx;
+    for(const q of [a,b,c]){normals[q]+=nx;normals[q+1]+=ny;normals[q+2]+=nz;}
+ }
+ g.bindVertexArray(atlasVAO);
+ g.bindBuffer(g.ARRAY_BUFFER,atlasBuffers[0]);g.bufferSubData(g.ARRAY_BUFFER,0,v);
+ g.bindBuffer(g.ARRAY_BUFFER,atlasBuffers[1]);g.bufferSubData(g.ARRAY_BUFFER,0,normals);
+ if(layer!==4)g.drawElements(g.TRIANGLES,nb*3,g.UNSIGNED_INT,0);
+ if(layer!==1){
+    const part=Number(chosen.value);
+    if(part<0)g.drawElements(g.TRIANGLES,(nt-nb)*3,g.UNSIGNED_INT,nb*12);
+    else{
+        const [name,offset,size]=parts[part];
+        g.drawElements(g.TRIANGLES,size*3,g.UNSIGNED_INT,offset*12);
+    }
+ }
+ g.bindVertexArray(null);
+}
+
 let mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
-const home=()=>{yaw=mode==1?.32:3.28;pitch=mode==1?.40:.19;zoom=1};
+const home=()=>{yaw=mode==1?.32:3.28;pitch=mode==1?.40:.19;zoom=1.02};
 function draw(dt){
  let p=e.frame(mode,mode==2?Math.round(dt*2400):Math.floor(tick));
  let pose=new Float32Array(e.memory.buffer,p,n*3+26);
@@ -203,11 +272,10 @@ function draw(dt){
  used=0;norms.fill(0);
  const layer=display.selectedIndex;
  g.uniform1i(layerLoc,layer);
- if(layer===1||layer===2){
-  for(let i=0;i<structure.length;i+=8)if(layer===2||structure[i]===0)segment(...structure.subarray(i,i+8));
- }
  const output=$('#readout');
- const note=layer===1?'骨の長軸と関節中心を表示':layer===2?'橙・赤　屈筋と内在筋\n青　　　伸筋の経路':'';
+ const showParts=layer===2||layer===4||layer===5;
+ $('#selector').hidden=!showParts;
+ const note=layer===1?'手の骨 27 個 ＋ 橈骨・尺骨':showParts?(Number(chosen.value)<0?'赤は筋腹、白は腱と腱膜です。':parts[Number(chosen.value)][3]):'';
  output.textContent=note;
  if(mode===1){
     let line=metadata[3]?'接触を失いました':('重心　'+Array.from(metadata.subarray(0,3),v=>v.toFixed(1)).join('  ')+' mm');
@@ -248,17 +316,29 @@ function draw(dt){
  let z=zoom*Math.min(w/(mode==1?365:400),h/327);
  g.uniform1f(g.getUniformLocation(prog,"tilt"),mode==1?.26:3.36);g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,mode==1?17:0,mode==1?71:29,mode==1?44:0);
  [xyz,norms,colors].forEach((a,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);g.bufferSubData(g.ARRAY_BUFFER,0,a,0,(limit+used*rings*sides)*(i===2?1:3))});
- g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.drawElements(g.TRIANGLES,mode==1?mainIndices:skinIndices,g.UNSIGNED_SHORT,0);
+ g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+ if(layer===0||layer===3||layer===5){
+   g.drawElements(g.TRIANGLES,mode==1?mainIndices:skinIndices,g.UNSIGNED_SHORT,0);
+   if(layer===5)g.clear(g.DEPTH_BUFFER_BIT);
+ }else if(mode===1){
+   g.drawElements(g.TRIANGLES,mainIndices-skinIndices,g.UNSIGNED_SHORT,skinIndices*2);
+ }
+ if(layer!==0 && layer!==3)drawAtlas(layer);
  if(used){
    g.clear(g.DEPTH_BUFFER_BIT);
    g.drawElements(g.TRIANGLES,used*sides*(rings-1)*6,g.UNSIGNED_SHORT,mainIndices*2);
  }
 }
-let dirty=true;display.onchange=()=>dirty=true;
+let dirty=true;display.onchange=chosen.onchange=()=>dirty=true;
+$('#views').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+ yaw=mode==1?.08:3.21;
+ pitch=[.12,Math.PI,-1.34,.15][i]+(mode==1?Math.PI:0);
+ zoom=i===3?.76:1.13;dirty=true;
+});
 let drag;canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag){dirty=true;yaw+=(e.clientX-drag[0])*.008;pitch+=(e.clientY-drag[1])*.008;drag=[e.clientX,e.clientY]}};
 canvas.onlostpointercapture=()=>drag=null;canvas.ondblclick=()=>{home();dirty=true};
-canvas.onwheel=e=>{e.preventDefault();dirty=true;zoom=Math.min(3,Math.max(.5,zoom*Math.exp(-e.deltaY*.001)))};
+canvas.onwheel=e=>{e.preventDefault();dirty=true;zoom=Math.min(4,Math.max(.5,zoom*Math.exp(-e.deltaY*.001)))};
 const seek=$('#seek'),play=$('#play');
 function animate(v){playing=v;play.textContent=v?'停止':'再生'}
 function slider(name,value,min,max,step,set,parent=$('#controls')){

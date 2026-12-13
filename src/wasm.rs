@@ -4,6 +4,8 @@
 use crate::{trick::Trial, *};
 use std::cell::RefCell;
 struct Player {
+    atlas: crate::atlas::Atlas,
+    inside: Vec<f32>,
     body: Body,
     state: State,
     trial: Trial,
@@ -23,6 +25,8 @@ impl Default for Player {
     fn default() -> Self {
         Self {
             body: Body::default(),
+            atlas: crate::atlas::Atlas::default(),
+            inside: Vec::new(),
             state: settled(),
             trial: Trial::new(Pen::default()),
             skin: Surface::default(),
@@ -151,5 +155,24 @@ pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
             p.data.push(0.);
         }
         p.data.as_ptr()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn atlas_data() -> *const u8 {
+    crate::atlas::DATA.as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn atlas_frame(mode: u32) -> *const f32 {
+    P.with(|slot| {
+        let p = &mut *slot.borrow_mut();
+        let rig = if mode == 1 {
+            p.trial.skeleton()
+        } else {
+            Skeleton::new(p.body, &p.state)
+        };
+        p.atlas.deform(&rig, &mut p.inside);
+        p.inside.as_ptr()
     })
 }
