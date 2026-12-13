@@ -25,7 +25,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 -->
-<title>Hand Motion · Study 06</title>
+<title>Hand Motion · Study 07</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12151a;color:#ecebe6;font:14px system-ui,sans-serif}
 body{display:grid;grid-template-columns:1fr 290px;min-height:100dvh}main{position:relative;min-height:550px;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#343e49,#14191e 78%)}
@@ -34,17 +34,17 @@ header{position:absolute;left:5%;top:5%;pointer-events:none}h1{font-size:clamp(2
 header small{color:#ffad73}footer{position:absolute;left:5%;bottom:5%;width:90%}button,select{font:inherit;color:inherit;background:#2a2e35;padding:10px;border-radius:6px;border:0;cursor:pointer}button:hover,select:hover{background:#393e45}button:focus-visible,select:focus-visible{outline:2px solid #fcaa77}
 details{margin-top:16px}summary{cursor:pointer;color:#e3bd9f}#save{margin-left:8px}fieldset{margin:0;border:0;padding:0}select{width:100%;margin:12px 0 16px}label{display:grid;grid-template-columns:1fr auto;align-items:center;margin:12px 0;gap:4px}input{width:100%;accent-color:#ffac72;grid-column:1/-1;margin:0;cursor:pointer}
 #timeline{display:flex;align-items:center;gap:16px;margin-top:18px}#timeline button{min-width:72px}time{white-space:nowrap}p{font-size:13px;line-height:1.85;color:#b8bfc8}b{font-weight:530}
-@media(min-width:761px){main,aside{height:100dvh}aside{overflow-y:auto}main{min-height:350px}}
+@media(min-width:761px){main,aside{height:100dvh}aside{overflow-y:auto}#readout:not(:empty){position:sticky;top:0;z-index:2;background:#191c21;padding:8px 0}main{min-height:350px}}
 @media(max-width:760px){body{grid-template-columns:1fr}main{height:56dvh;min-height:355px}aside{padding:18px 24px}footer small{font-size:10px}#timeline{margin-top:10px;gap:8px}#timeline button{min-width:52px}}
 #readout{font:12px/1.9 ui-monospace,monospace;color:#d9e0e5;white-space:pre-wrap}
 #layers{margin-top:5px}#readout strong{color:#ffc38d;font-weight:500}
 #views{display:flex;gap:5px;margin:0 0 12px}#views button{padding:7px 9px;font-size:13px}#credit{font-size:11px;line-height:1.55;color:#abb1bc}#credit a{color:inherit}
 select{max-width:100%;font-size:13px}#readout{overflow-wrap:anywhere}aside{min-width:0}
 </style>
-<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>06 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
+<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>07 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
 <footer><small>ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small><div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time></div></footer></main>
 <aside><small>PERFORMANCE</small>
-<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option selected>一回転と持ち直し</option><option>手動操作</option><option>握り・一本指・二本指</option><option>親指の対立と母指球</option></select>
+<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>旧版 · 接触力の指定</option><option>手動操作</option><option>握り・一本指・二本指</option><option>親指の対立と母指球</option><option selected>指で弾く · 接触から計算</option></select>
 <small>DISPLAY</small>
 <select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option>骨格と筋腱</option><option>接触位置と重心</option><option>筋腱のみ</option><option>皮膚の輪郭と内部</option><option selected>無地の立体</option><option>シルエット</option></select>
 <div id="selector"><small>MUSCLE</small><select aria-label="筋肉の選択" id="part"><option value="-1">すべての筋群</option></select></div>
@@ -101,7 +101,7 @@ void main(){
    float h=max(0.,dot(n,normalize(vec3(.9,.3,.27))));
    color=vec4(vec3(sqrt((m<.5?.64:.07)*(.17+k+.37*h))),1.);return;
  }
- if(m>9.5){
+ if(m>9.5&&m<12.5){
     if(n.z<0.)n=-n;
     float fiber=.5+.5*sin(ref.x*11.+8.*ref.z+.55*sin(ref.y*.57));
     vec3 bone=vec3(.84,.697,.514);
@@ -123,7 +123,7 @@ void main(){
  n=normalize(n-vec3(slope*.92*(1.-nail),0.));
  vec3 base=mix(skin.rgb,vec3(.52,.213,.182)+vec3(.068,.094,.085)*moon,nail)+edge*vec3(.1,.19,.13);
  if(m>.5) base=m<1.5?vec3(.018,.032,.05):vec3(.92,.14,.022);
- if(m>2.5)base=m<3.5?vec3(.91,.768,.53):m<4.5?vec3(.95,.177,.092):m<5.5?vec3(1.,.531,.188):m<6.5?vec3(.112,.625,.93):m<7.5?vec3(.6,.13,.08):m<8.5?vec3(1.,.53,.05):vec3(.18,.97,.64);
+ if(m>12.5)base=m<13.5?vec3(.30,.87,1.):vec3(1.,.39,.13);else if(m>2.5)base=m<3.5?vec3(.91,.768,.53):m<4.5?vec3(.95,.177,.092):m<5.5?vec3(1.,.531,.188):m<6.5?vec3(.112,.625,.93):m<7.5?vec3(.6,.13,.08):m<8.5?vec3(1.,.53,.05):vec3(.18,.97,.64);
  if(m>2.5){
     float shade=.46+.47*max(0.,dot(normalize(N),normalize(vec3(.37,.8,.61))));
     color=vec4(base*(m>7.5?1.:shade),1.);
@@ -180,7 +180,7 @@ function segment(kind,r,ax,ay,az,bx,by,bz){
  const x=vx/length,y=vy/length,z=vz/length,L=Math.hypot(x,y);
  const dx=L>1e-6?-y/L:1,dy=L>1e-6?x/L:0,ex=-z*dy,ey=z*dx,ez=x*dy-y*dx;
  const offset=limit+used++*sides*rings;
- const profile=kind===0?[.09,.88,1.16,.95,.71,.68,.89,1.15,.98,.09]:
+ const profile=kind===10||kind===11?[.01,.32,.32,.32,.32,.32,.94,.52,.2,.01]:kind===0?[.09,.88,1.16,.95,.71,.68,.89,1.15,.98,.09]:
    kind===4||r>1.8?[.08,.46,.74,.96,1.04,1,.87,.65,.44,.07]:
    [.1,.93,1,1,1,1,1,1,.93,.1];
  for(let j=0;j<rings;j++){
@@ -225,7 +225,7 @@ g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());
 g.bufferData(g.ELEMENT_ARRAY_BUFFER,triangles,g.STATIC_DRAW);
 g.bindVertexArray(null);
 function drawAtlas(layer){
- const ptr=e.atlas_frame(mode);
+ const ptr=e.atlas_frame(live?5:mode);
  const v=new Float32Array(e.memory.buffer,ptr,nv*3);
  normals.fill(0);
  for(let j=0;j<triangles.length;j+=3){
@@ -250,10 +250,10 @@ function drawAtlas(layer){
  g.bindVertexArray(null);
 }
 
-let wrinkles=1,mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
+let live=false,wrinkles=1,mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
 const home=()=>{yaw=mode==1?.776:mode>=3?-.25:3.28;pitch=mode==1?.751:mode>=3?0:.19;zoom=mode==1||mode>=3?1.30:1.02};
 function draw(dt){
- let p=e.frame(mode,mode==2?Math.round(dt*2400):Math.floor(tick));
+ let p=e.frame(live?5:mode,mode==2?Math.round(dt*2400):Math.floor(tick));
  const fp=e.fine_frame(wrinkles);let pose=new Float32Array(e.memory.buffer,p,n*3+26);
  const metadata=pose.subarray(3*n+6);
  const structure=new Float32Array(e.memory.buffer,p+(n*3+26)*4,metadata[19]*8);
@@ -279,6 +279,28 @@ function draw(dt){
        const j=4+i*5,load=metadata[j];
        line+='\n'+['親　','人差','中　'][i]+' '+load.toFixed(2)+' N   '+metadata[j+1].toFixed(1)+' kPa';
        if(layer===3&&load>0)dot(6,2+Math.min(load,1.5)*1.7,...metadata.subarray(j+2,j+5));
+    }
+    if(live){
+       const data=new Float32Array(e.memory.buffer,e.live_readout(),29);
+       line='回転 '+data[0].toFixed(1)+'°　'+(metadata[3]?'非接触':'接触中')+'\n';
+       line+='　　 押すN  摩擦N   爪N  平均kPa';
+       for(let i=0;i<3;i++){
+          const a=1+i*6;
+          line+='\n'+['親　','人差','中　'][i]+Array.from(data.subarray(a,a+4),(x,j)=>x.toFixed(j===3?1:2).padStart(j===3?8:6)).join('');
+       }
+       if(data[28]>0)line+='\n指腹以外の接触　'+data[28].toFixed(2)+' N';
+       if(layer===3){
+          for(let i=0;i<3;i++){
+            const origin=metadata.slice(6+5*i,9+5*i);
+            const f=data.slice(19+3*i,22+3*i);
+            for(let sign of [-1,1]){
+              const end=origin.map((v,k)=>v+sign*52*f[k]);
+              segment(sign>0?10:11,2.35,...origin,...end);
+            }
+          }
+          line+='\n水色　ペンへの力　　赤　指への反力';
+       }
+       line+='\n滑りの割合　'+[5,11,17].map(j=>Math.round(100*data[j])+'%').join('  ');
     }
     output.textContent=(note?note+'\n':'')+line;
  }
@@ -336,16 +358,27 @@ function slider(name,value,min,max,step,set,parent=$('#controls')){
  input.setAttribute("aria-label",name);input.oninput=()=>{out.value=input.value;set(Number(input.value))};parent.append(label);
 }
 function reset(){
- mode=$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.45:1;
+ document.querySelector('aside').scrollTop=0;live=$('#mode').selectedIndex===5;mode=live?1:$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.45:1;
  e.reset(1,0,mass,balance,gain);home();animate(true);seek.max=mode==1?4487:mode>=3?12099:14399;
  $('#timeline').style.display=mode==2?'none':'flex';$('#controls').innerHTML='';
  wrinkles=1;slider("皮膚の伸縮によるシワ",1,0,1.5,.05,v=>{wrinkles=v;dirty=true});
  if(mode!=2)slider('再生速度 ×',speed,.1,1.5,.05,v=>speed=v);
  if(mode==1){
-   const restart=()=>{e.reset(1,0,mass,balance,gain);tick=0;animate(true)};
+   let mu=.52,backing=1,delay=0;
+   const restart=()=>{
+     if(live)seek.max=e.live_setup(mass,balance,gain,mu,backing,delay/10);
+     else e.reset(1,0,mass,balance,gain);
+     tick=0;last=0;animate(true);
+   };
+   if(live){
+     restart();
+     slider('摩擦係数',mu,0,1,.01,v=>{mu=v;restart()});
+     slider('爪の支え ×',backing,0,1.5,.05,v=>{backing=v;restart()});
+     slider('人差し指の遅れ（ms）',0,0,80,10,v=>{delay=v;restart()});
+   }
    slider('軸の質量（g）',12,7,20,.5,v=>{mass=v;restart()});
    slider('中央から重心まで（mm）',4,-12,12,.5,v=>{balance=v;restart()});
-   slider('中指の力 ×',1,0,1.4,.05,v=>{gain=v;restart()});
+   slider(live?'中指の送り ×':'中指の力 ×',1,0,1.4,.05,v=>{gain=v;restart()});
  }
  if(mode==2){
  const names=['親指','人差し指','中指','薬指','小指'];
@@ -359,7 +392,7 @@ function reset(){
   slider(name+' '+joint,0,-.6,.6,.01,v=>e.control(10+3*d+j,v),more)
  }));
 }
- $('#about').textContent=['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','0.22〜0.65秒で一回転。その後は軸を立てて指を掛け替えます。接触表示では緑が指の接点、橙の線が回転中の重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。','指の屈伸を確認するための姿勢です。停止してシワの量を変え、同じ角度で比較できます。','親指の付け根からの回旋と、母指球のふくらみ、縦じわの変化を確認できます。'][mode];
+ $('#about').textContent=live?'指先の目標位置を入力し、ペンの動きを計算します。爪の寄与は押す力の内数です。数値はモデルの推定値です。摩擦係数を0.20に下げて、同じ指の動きでの違いを確認できます。落下時は床を設けていません。':['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','0.22〜0.65秒で一回転。その後は軸を立てて指を掛け替えます。接触表示では緑が指の接点、橙の線が回転中の重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。','指の屈伸を確認するための姿勢です。停止してシワの量を変え、同じ角度で比較できます。','親指の付け根からの回旋と、母指球のふくらみ、縦じわの変化を確認できます。'][mode];
 }
 $('#save').onclick=()=>{
  if(mode!==2)animate(false);
@@ -370,13 +403,17 @@ $('#save').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),3000);
  });
 };
-play.onclick=()=>animate(!playing);$('#mode').onchange=reset;$('#again').onclick=reset;
+play.onclick=()=>{if(live&&tick>=+seek.max)tick=0;animate(!playing)};$('#mode').onchange=reset;$('#again').onclick=reset;
 window.onresize=()=>dirty=true;
 seek.oninput=()=>{dirty=true;tick=+seek.value;animate(false)};
 reset();
 function step(now){
  const dt=Math.min(.06,(now-last)/1000);last=now;
- if(playing&&mode!=2)tick=(tick+dt*2400*speed)%(+seek.max+1);
+ if(playing&&mode!=2){
+    tick+=dt*2400*speed;
+    if(live&&tick>=+seek.max){tick=+seek.max;dirty=true;animate(false)}
+    if(!live)tick%=+seek.max+1;
+ }
  seek.value=tick;$('time').textContent=(tick/2400).toFixed(3)+' s';
  if(playing||mode===2||dirty){draw(dt);dirty=false}requestAnimationFrame(step)
 }
