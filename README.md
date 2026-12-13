@@ -1,12 +1,16 @@
-# Hand Motion 0.4.0
+# Hand Motion 0.5.0
 
 肘付近から指先までの右手を動かす Rust ライブラリと WASM 試作。出力したメッシュを Blender で撮影できる。外部通信なしで動くデモは **dist/hand-motion.html**。WebGL 2 と WebAssembly が使えるブラウザで開く。
 
+[実写の観察と時刻対応](docs/reference-v5.md) ・ [検証記録](results/verification.md)
+
 ## 触ってみる
 
+初期状態は一回転と持ち直し。再生バーで止めて「無地の立体」と「シルエット」を切り替える。「握り・一本指・二本指」では「皮膚の伸縮によるシワ」を0〜1.5に調整できる。0でも浅い基底の溝と爪の縁は残る。
+
 - **前腕と指の連動**　手首を反らす、能動的に指を伸ばす、順に曲げる、脱力するという6秒間の試作。ドラッグで回転、ホイールで拡大、ダブルクリックで視点を戻す。
-- **親指の周りを一回転**　質量12 g、長さ148 mm、半径5 mm、軸の中央からペン先寄り4 mmに重心がある。最初は0.24倍速。表示を「接触位置と重心」にすると、緑で接点、橙で重心とその履歴を表示する。再生バーで約0.27秒へ進めて中指の送り、0.37秒で親指だけの支持、0.49秒で人差し指の受けを確認できる。質量、重心、中指の力を変更すると最初から計算し直す。
-- **内部表示**　初期値は「骨格と筋腱」。骨格だけ、筋腱だけ、皮膚、皮膚の輪郭と内部を切り替えられる。赤は筋腹、白は腱や腱膜の近似色。筋肉欄は全部と個別35件を用意した。特に「深指屈筋」と「浅指屈筋」を切り替え、掌側から指の屈伸を見ると経路を比較しやすい。「皮膚の輪郭と内部」は内部を透視できるように深度をリセットして描く。貫通の検査には使えない。
+- **親指の周りを一回転**　質量12 g、長さ148 mm、半径5 mm、軸の中央からモデルの正軸側へ4 mmに重心がある。最初は0.45倍速。表示を「接触位置と重心」にすると、緑で接点、橙で重心とその履歴を表示する。再生バーで約0.27秒へ進めて中指の送り、0.37秒で親指だけの支持、0.49秒で人差し指の受けを確認できる。質量、重心、中指の力を変更すると最初から計算し直す。
+- **内部表示**　初期値は「無地の立体」。骨格だけ、筋腱だけ、皮膚、皮膚の輪郭と内部を切り替えられる。赤は筋腹、白は腱や腱膜の近似色。筋肉欄は全部と個別35件を用意した。特に「深指屈筋」と「浅指屈筋」を切り替え、掌側から指の屈伸を見ると経路を比較しやすい。「皮膚の輪郭と内部」は内部を透視できるように深度をリセットして描く。貫通の検査には使えない。
 - **手動操作**　手首を反らすと受動的に指が曲がる。各指の指令を負側へ調整すると連動に逆らって伸ばせる。「関節ごとの微調整」で15個の追加指令を調整する。「透過PNG」は現在のWebGL画面を透過で保存する。プレビュー用のシェーダーでは爪の厚み、間接光、皮膚の散乱を簡略化している。
 
 ## 手の構造と指令
@@ -25,7 +29,7 @@
 ## ペンと指先の関係
 
 1. tools/plan.py は一回転して停止する終端条件と接触の順番を与え、重力、摩擦上限、到達範囲を含む逆動力学問題を解く。配布済みの assets/forces.csv は10 msごとの32区間で、親指、人差し指、中指の順に接触位置、法線方向角、垂直抗力、軸方向摩擦力を持つ。単位は10 mm、rad、1.2 N。軸方向摩擦力の絶対値は垂直抗力の0.52倍以下。再計画にはPythonとCasADiのIPOPTが必要。実行時には不要。
-2. Rustの throw::Phase は重心の並進と軸の方位角・仰角を、陰的中点法で積分する。角度や重心の時系列をファイルから読む処理はない。静止した予備動作と終端保持の間が0.22〜0.54秒の運動区間。ペン自身の長軸周りの回転は省略。指令は基準のペン用で、質量などを変えて指腹の到達範囲や受けの速度条件から外れると落下する。落下後の再衝突は扱わない。
+2. Rustの throw::Phase は重心の並進と軸の方位角・仰角を、陰的中点法で積分する。角度や重心の時系列をファイルから読む処理はない。送りと受けの力を適用する区間は0.22〜0.54秒。キャッチ後はregripで接点の移動と掛け替えを指定する。ペン自身の長軸周りの回転は省略。指令は基準のペン用で、質量などを変えて指腹の到達範囲や受けの速度条件から外れると落下する。落下後の再衝突は扱わない。
 3. trick::Trial は計画時の接点から3指の指腹位置を求め、関節鎖を逆運動学で合わせる。薬指と小指は退避と戻しに連動する。指腹の圧縮量と接触面積は球面の近似であり、平均圧力は垂直抗力をその面積で割った値。表示するNは摩擦を含む合力の大きさ。reactions() は指への反力と各関節中心に対するモーメントを返す。反力を筋の制御へ戻す閉ループ、任意のペンに対する自律的な握り直し、筋活動だけで技を獲得する機能は未実装。
 4. 指腹の皮膚は接触方向に広げて軸との距離を投影補正する。爪は細分化後に重ね、軸の近くで浮き上がりを抑える。極端な手動姿勢では交差が残り得る。デモでは演技と手動操作を分けている。
 
@@ -65,18 +69,39 @@ cargo run --release --offline --example turn -- output/turn
 cargo run --release --offline --example loads > output/turn-loads.csv
 cargo run --release --offline --example spin
 cargo run --release --offline --example atlas -- output/atlas.bin
+cargo run --release --offline --example gestures -- output/gestures
+cargo run --release --offline --example detail -- output/turn
+cargo run --release --offline --example detail -- output/gestures
 node tools/check.mjs output
 ```
 
-WASM の利用例は tools/viewer.html と tools/check.mjs。reset(size, build, mass_g, balance_mm, middle_gain) で初期化する。標準値は (1, 0, 12, 4, 1)。ペン演技は標準体格用。control の 0–4 は手首・回旋・開き・対立・力み、5–9 は指、10–24 は各指の関節別調整。frame は線形メモリ中の f32 配列へのポインタを返し、頂点 xyz の後に軸の幾何中心 xyz、単位軸 xyz、重心 xyz、離脱フラグが続く。次に3指各5値（合力 N、平均圧力 kPa、接点 xyz）、線分数、各線分8値（種類、半径、始点 xyz、終点 xyz）、軌跡の点数、各点 xyz の順。モード0と1は絶対 tick、2は手動の増分 tick。モード切り替え時に reset を呼ぶ。faces は四角形の u32 インデックスを返す。読み取り後に値を保持する場合は次の呼び出し前にコピーする。
+WASM の利用例は tools/viewer.html と tools/check.mjs。reset(size, build, mass_g, balance_mm, middle_gain) で初期化する。標準値は (1, 0, 12, 4, 1)。ペン演技は標準体格用。control の 0–4 は手首・回旋・開き・対立・力み、5–9 は指、10–24 は各指の関節別調整。frame は線形メモリ中の f32 配列へのポインタを返し、頂点 xyz の後に軸の幾何中心 xyz、単位軸 xyz、重心 xyz、離脱フラグが続く。次に3指各5値（合力 N、平均圧力 kPa、接点 xyz）、線分数、各線分8値（種類、半径、始点 xyz、終点 xyz）、軌跡の点数、各点 xyz の順。モード0・1・3は絶対 tick、2は手動の増分 tick。モード切り替え時に reset を呼ぶ。faces は四角形の u32 インデックスを返す。読み取り後に値を保持する場合は次の呼び出し前にコピーする。
 
-## 映像素材を出力する
+## 無地と影を出力する
+
+FineSkin::new(&skin, 2) で2回細分化する。deformの引数は制御頂点、シワの強さ、縮尺。WASMではframeの後にfine_frame(1)を呼ぶ。fine_count()頂点、fine_faces()の四角形はquads()の16倍。fine_material()の4成分は基準座標と掌側の重み。拡張頂点は接触判定用の粗いメッシュと区別する。
+
+ModernGL、EGL、NumPy、Pillow、FFmpegで以下を実行する。Blender用の2つのコマンドではBlender 4.3を使用した。シーンは100 fps、単位は0.1 m。皮膚は絶対シェイプキーでベイクされ、関節リグは含まない。
+
+```sh
+python tools/clay.py output/turn output/turn.mp4 --size 864 --fps 30 --span 218
+python tools/clay.py output/gestures output/gestures.mp4 --size 800 --fps 24 --view -.26
+python tools/clay.py output/turn output/mask.mp4 --size 2160 --fps 100 --span 218 --mask
+python tools/fine_gap.py output/turn
+blender -b --python-exit-code 1 -P tools/check_fine.py -- output/turn
+blender -b --python-exit-code 1 -P tools/check_fine.py -- output/gestures
+blender -b --python-exit-code 1 -P tools/clay_blend.py -- output/turn output/turn-clay.blend
+```
+
+## 従来のテクスチャ版を出力する
+
+次のBlenderと内部比較用の経路は従来の制御メッシュを使用する。シワを細分化したメッシュで見るときは上記の無地版を使う。
 
 Blender 4.3.2、NumPy、Pillow、Intel Open Image Denoise 2.5.1 の oidnDenoise、FFmpeg、Bash を使用。下記はプロジェクト直下で実行する。依存ツールは別途必要。配布メッシュの作り直しにだけ SciPy と [原本](notices/mesh.md) が必要になる。
 
 ```sh
 blender -b -t 8 -P tools/render.py -- output/study.bin output/study-src 960 8 0:144
-blender -b -t 8 -P tools/render.py -- output/turn.bin output/turn-src 960 8 0:84
+blender -b -t 8 -P tools/render.py -- output/turn.bin output/turn-src 960 8 0:176
 blender -b -t 8 -P tools/render.py -- output/study.bin output/still-src 1600 32 16
 python tools/finish.py output/study-src output/study oidnDenoise
 python tools/finish.py output/turn-src output/turn oidnDenoise
@@ -93,7 +118,7 @@ tools/finish.py は既存の preview フレームをスキップする。演技�
 
 ```sh
 blender -b -t 4 --python-exit-code 1 -P tools/render.py -- output/study.bin output/scene 1920 32 0:144 --blend
-blender -b -t 4 --python-exit-code 1 -P tools/render.py -- output/turn.bin output/scene 1920 32 0:84 --blend
+blender -b -t 4 --python-exit-code 1 -P tools/render.py -- output/turn.bin output/scene 1920 32 0:176 --blend
 blender -b output/scene/study.blend --python-exit-code 1 -P tools/check_blend.py -- output/study.bin
 blender -b output/scene/turn.blend --python-exit-code 1 -P tools/check_blend.py -- output/turn.bin
 ```

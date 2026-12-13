@@ -25,7 +25,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 -->
-<title>Hand Motion · Study 04</title>
+<title>Hand Motion · Study 05</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12151a;color:#ecebe6;font:14px system-ui,sans-serif}
 body{display:grid;grid-template-columns:1fr 290px;min-height:100dvh}main{position:relative;min-height:550px;overflow:hidden;background:radial-gradient(ellipse at 48% 44%,#343e49,#14191e 78%)}
@@ -41,12 +41,12 @@ details{margin-top:16px}summary{cursor:pointer;color:#e3bd9f}#save{margin-left:8
 #views{display:flex;gap:5px;margin:0 0 12px}#views button{padding:7px 9px;font-size:13px}#credit{font-size:11px;line-height:1.55;color:#abb1bc}#credit a{color:inherit}
 select{max-width:100%;font-size:13px}#readout{overflow-wrap:anywhere}aside{min-width:0}
 </style>
-<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>04 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
+<main><canvas aria-label="手と前腕の3Dプレビュー"></canvas><header><small>05 / RIGHT HAND &nbsp; · &nbsp; RUST + WASM</small><h1>Hand Motion</h1></header>
 <footer><small>ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small><div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time></div></footer></main>
 <aside><small>PERFORMANCE</small>
-<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>親指の周りを一回転</option><option>手動操作</option></select>
+<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option selected>一回転と持ち直し</option><option>手動操作</option><option>握り・一本指・二本指</option></select>
 <small>DISPLAY</small>
-<select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option selected>骨格と筋腱</option><option>接触位置と重心</option><option>筋腱のみ</option><option>皮膚の輪郭と内部</option></select>
+<select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option>骨格と筋腱</option><option>接触位置と重心</option><option>筋腱のみ</option><option>皮膚の輪郭と内部</option><option selected>無地の立体</option><option>シルエット</option></select>
 <div id="selector"><small>MUSCLE</small><select aria-label="筋肉の選択" id="part"><option value="-1">すべての筋群</option></select></div>
 <div id="views"><button>手の甲</button><button>掌</button><button>側面</button><button>全体</button></div>
 <div id="readout"></div>
@@ -94,6 +94,13 @@ void plate(vec3 origin,vec3 u,vec3 w,vec2 rad){
 }
 void main(){
  vec3 n=normalize(N);
+ if(layer==7){color=vec4(0.,0.,0.,1.);return;}
+ if(layer==6){
+   if(n.z<0.)n=-n;
+   float k=max(0.,dot(n,normalize(vec3(-.7,.65,.39))));
+   float h=max(0.,dot(n,normalize(vec3(.9,.3,.27))));
+   color=vec4(vec3(sqrt((m<.5?.64:.07)*(.17+k+.37*h))),1.);return;
+ }
  if(m>9.5){
     if(n.z<0.)n=-n;
     float fiber=.5+.5*sin(ref.x*11.+8.*ref.z+.55*sin(ref.y*.57));
@@ -142,40 +149,16 @@ async function textureSlot(i,name,data){
  g.uniform1i(g.getUniformLocation(prog,name),i);
 }
 await textureSlot(0,'backTex','BACK_HERE');await textureSlot(1,'palmTex','PALM_HERE');
-// One Catmull–Clark step, using the same stencils on material and animated points.
-const lookup=new Map(),adj=Array.from({length:n},()=>[]),indices=[],edges=[];
+const count=e.fine_count(),indices=[];
 function quad(a,b,c,d){indices.push(a,b,c,c,d,a)}
-for(let i=0;i<k;i++){
- const e=[],f=quads.subarray(i*4,i*4+4);
- for(let j=0;j<4;j++){
-   let a=f[j],b=f[(j+1)%4],key=Math.min(a,b)*n+Math.max(a,b);
-   if(!lookup.has(key)){lookup.set(key,edges.length);edges.push([a,b,n+i])}else edges[lookup.get(key)].push(n+i);
-   adj[a].push([b,n+i]);e.push(n+k+lookup.get(key))
- }
- for(let j=0;j<4;j++)quad(f[j],e[j],n+i,e[(j+3)%4]);
-}
-const count=n+k+edges.length,stride=24,limit=count+stride*10,xyz=new Float32Array((limit+30000)*3),norms=new Float32Array(xyz.length),colors=new Float32Array(xyz.length/3);
-function refine(src,dst,d){
- for(let i=0;i<k;i++)for(let j=0;j<d;j++){
-   let a=i*4;dst[(n+i)*d+j]=.25*(src[quads[a]*d+j]+src[quads[a+1]*d+j]+src[quads[a+2]*d+j]+src[quads[a+3]*d+j]);
- }
- for(let i=0;i<edges.length;i++){
-   const t=edges[i];
-   for(let j=0;j<d;j++)dst[(n+k+i)*d+j]=.25*(src[t[0]*d+j]+src[t[1]*d+j]+dst[t[2]*d+j]+dst[t[3]*d+j]);
- }
- for(let i=0;i<n;i++){
-   const a=adj[i],deg=a.length;
-   for(let j=0;j<d;j++){
-     let sum=0;for(let l=0;l<deg;l++)sum+=src[a[l][0]*d+j]+dst[a[l][1]*d+j];
-     dst[i*d+j]=src[i*d+j]*(1-2/deg)+sum/(deg*deg)
-   }
- }
-}
+const faces=new Uint32Array(e.memory.buffer,e.fine_faces(),k*16*4);
+for(let i=0;i<faces.length;i+=4)quad(faces[i],faces[i+1],faces[i+2],faces[i+3]);
+const stride=32,limit=count+stride*10,xyz=new Float32Array((limit+30000)*3),norms=new Float32Array(xyz.length),colors=new Float32Array(xyz.length/3);
 const bind=new Float32Array(colors.length*4);
-refine(new Float32Array(Uint8Array.from(atob('BIND_HERE'),c=>c.charCodeAt(0)).buffer),bind,4);
+bind.set(new Float32Array(e.memory.buffer,e.fine_material(),count*4));
 g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,bind,g.STATIC_DRAW);g.vertexAttribPointer(3,4,g.FLOAT,false,0,0);g.enableVertexAttribArray(3);
 for(let i=0;i<stride;i++){for(let j=0;j<9;j++){let a=count+i+j*stride,b=count+(i+1)%stride+j*stride;quad(a,b,b+stride,a+stride);colors[a]=[2,2,1,1,2,2,1,1,1][j];colors[a+stride]=1;}}
-const skinIndices=k*24,mainIndices=indices.length,sides=10,rings=10;
+const skinIndices=indices.length,mainIndices=indices.length,sides=10,rings=10;
 const display=$('#layers'),layerLoc=g.getUniformLocation(prog,'layer');
 let used=0;
 for(let item=0;item<300;item++){
@@ -185,7 +168,7 @@ for(let item=0;item<300;item++){
     quad(a,b,b+sides,a+sides)
  }
 }
-g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),g.STATIC_DRAW);
+g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),g.STATIC_DRAW);
 function segment(kind,r,ax,ay,az,bx,by,bz){
  const vx=bx-ax,vy=by-ay,vz=bz-az,length=Math.hypot(vx,vy,vz);
  if(length<.001||used>=300)return;
@@ -262,11 +245,11 @@ function drawAtlas(layer){
  g.bindVertexArray(null);
 }
 
-let mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
-const home=()=>{yaw=mode==1?.32:3.28;pitch=mode==1?.40:.19;zoom=1.02};
+let wrinkles=1,mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
+const home=()=>{yaw=mode==1?1.06:mode===3?-.25:3.28;pitch=mode==1?.916:mode===3?0:.19;zoom=mode==1||mode===3?1.30:1.02};
 function draw(dt){
  let p=e.frame(mode,mode==2?Math.round(dt*2400):Math.floor(tick));
- let pose=new Float32Array(e.memory.buffer,p,n*3+26);
+ const fp=e.fine_frame(wrinkles);let pose=new Float32Array(e.memory.buffer,p,n*3+26);
  const metadata=pose.subarray(3*n+6);
  const structure=new Float32Array(e.memory.buffer,p+(n*3+26)*4,metadata[19]*8);
  used=0;norms.fill(0);
@@ -294,8 +277,8 @@ function draw(dt){
     }
     output.textContent=(note?note+'\n':'')+line;
  }
- refine(pose,xyz,3);
- for(let j=0;j<k*24;j+=3){
+ xyz.set(new Float32Array(e.memory.buffer,fp,3*count));
+ for(let j=0;j<skinIndices;j+=3){
   let i=3*indices[j],b=3*indices[j+1],c=3*indices[j+2];
   let x=xyz[b]-xyz[i],y=xyz[b+1]-xyz[i+1],z=xyz[b+2]-xyz[i+2],u=xyz[c]-xyz[i],v=xyz[c+1]-xyz[i+1],w=xyz[c+2]-xyz[i+2];
   for(let l of [i,b,c]){norms[l]+=y*w-z*v;norms[l+1]+=z*u-x*w;norms[l+2]+=x*v-y*u;}
@@ -305,7 +288,7 @@ function draw(dt){
   for(let i=0;i<stride;i++){
    let a=i*2*Math.PI/stride,s=Math.sin(a),c=Math.cos(a);
    let dx=(v*c+u*w*s)/r,dy=(-u*c+v*w*s)/r,dz=-r*s;
-   for(let j=0;j<10;j++){let h=[-74,-63,-63,balance-1,balance-1,balance+1,balance+1,65,65,74][j],rad=j==9?.7:5;
+   for(let j=0;j<10;j++){let h=[-74,-65,-65,balance-1,balance-1,balance+1,balance+1,69,73,74][j],rad=j===0?.3:j===9?.4:5;
     let q=(count+j*stride+i)*3;
     xyz.set([x+u*h+dx*rad,y+v*h+dy*rad,z+w*h+dz*rad],q);norms.set([dx,dy,dz],q)}
   }
@@ -314,25 +297,25 @@ function draw(dt){
  if(canvas.width!=Math.round(w*d)||canvas.height!=Math.round(h*d)){canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)}
  g.viewport(0,0,canvas.width,canvas.height);
  let z=zoom*Math.min(w/(mode==1?365:400),h/327);
- g.uniform1f(g.getUniformLocation(prog,"tilt"),mode==1?.26:3.36);g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,mode==1?17:0,mode==1?71:29,mode==1?44:0);
+ g.uniform1f(g.getUniformLocation(prog,"tilt"),mode==1?2.276:mode===3?1.57:3.36);g.uniform4f(lens,yaw,pitch,z*2/w,z*2/h);g.uniform3f(center,mode==1?17:0,mode==1?76:mode===3?88:29,mode==1?44:0);
  [xyz,norms,colors].forEach((a,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);g.bufferSubData(g.ARRAY_BUFFER,0,a,0,(limit+used*rings*sides)*(i===2?1:3))});
- g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
- if(layer===0||layer===3||layer===5){
-   g.drawElements(g.TRIANGLES,mode==1?mainIndices:skinIndices,g.UNSIGNED_SHORT,0);
+ canvas.style.background=layer===7?"white":"";g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+ if(layer===0||layer===3||layer>=5){
+   g.drawElements(g.TRIANGLES,mode==1?mainIndices:skinIndices,g.UNSIGNED_INT,0);
    if(layer===5)g.clear(g.DEPTH_BUFFER_BIT);
  }else if(mode===1){
-   g.drawElements(g.TRIANGLES,mainIndices-skinIndices,g.UNSIGNED_SHORT,skinIndices*2);
+   g.drawElements(g.TRIANGLES,mainIndices-skinIndices,g.UNSIGNED_INT,skinIndices*4);
  }
- if(layer!==0 && layer!==3)drawAtlas(layer);
+ if(showParts||layer===1)drawAtlas(layer);
  if(used){
    g.clear(g.DEPTH_BUFFER_BIT);
-   g.drawElements(g.TRIANGLES,used*sides*(rings-1)*6,g.UNSIGNED_SHORT,mainIndices*2);
+   g.drawElements(g.TRIANGLES,used*sides*(rings-1)*6,g.UNSIGNED_INT,mainIndices*4);
  }
 }
 let dirty=true;display.onchange=chosen.onchange=()=>dirty=true;
 $('#views').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
- yaw=mode==1?.08:3.21;
- pitch=[.12,Math.PI,-1.34,.15][i]+(mode==1?Math.PI:0);
+ yaw=mode==1||mode===3?.08:3.21;
+ pitch=[.12,Math.PI,-1.34,.15][i]+(mode==1||mode===3?Math.PI:0);
  zoom=i===3?.76:1.13;dirty=true;
 });
 let drag;canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
@@ -348,9 +331,10 @@ function slider(name,value,min,max,step,set,parent=$('#controls')){
  input.setAttribute("aria-label",name);input.oninput=()=>{out.value=input.value;set(Number(input.value))};parent.append(label);
 }
 function reset(){
- mode=$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.24:1;
- e.reset(1,0,mass,balance,gain);home();animate(true);seek.max=mode==1?2015:14399;
+ mode=$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.45:1;
+ e.reset(1,0,mass,balance,gain);home();animate(true);seek.max=mode==1?4223:mode===3?12099:14399;
  $('#timeline').style.display=mode==2?'none':'flex';$('#controls').innerHTML='';
+ wrinkles=1;slider("皮膚の伸縮によるシワ",1,0,1.5,.05,v=>{wrinkles=v;dirty=true});
  if(mode!=2)slider('再生速度 ×',speed,.1,1.5,.05,v=>speed=v);
  if(mode==1){
    const restart=()=>{e.reset(1,0,mass,balance,gain);tick=0;animate(true)};
@@ -370,7 +354,7 @@ function reset(){
   slider(name+' '+joint,0,-.6,.6,.01,v=>e.control(10+3*d+j,v),more)
  }));
 }
- $('#about').textContent=['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','オレンジの細い帯は重心。接触表示では緑が指の接点、橙の線が重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。'][mode];
+ $('#about').textContent=['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','0.22〜0.54秒で一回転。その後は軸を立てて指を掛け替えます。接触表示では緑が指の接点、橙の線が回転中の重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。','指の屈伸を確認するための姿勢です。停止してシワの量を変え、同じ角度で比較できます。'][mode];
 }
 $('#save').onclick=()=>{
  if(mode!==2)animate(false);

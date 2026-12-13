@@ -73,7 +73,7 @@ fn thumb_around_crosses_the_thumb_and_stops() {
     let mut coast = 0;
     let mut behind = false;
     let mut lift = 0f64;
-    for frame in 0..84 {
+    for frame in 0..regrip::FRAMES as u64 {
         sim.seek(frame * 24);
         let r = sim.rod.center - sim.pads[0];
         range = (range.0.min(r.x), range.1.max(r.x));
@@ -242,7 +242,7 @@ fn surface_strain_stays_bounded_in_both_shots() {
 #[test]
 fn load_at_each_joint_matches_contact_wrench() {
     let mut trial = Trial::new(Pen::default());
-    for frame in 0..84 {
+    for frame in 0..regrip::FRAMES as u64 {
         trial.seek(frame * 24);
         let rig = trial.skeleton();
         for (d, load) in trial.reactions().iter().enumerate() {
@@ -287,4 +287,48 @@ fn atlas_has_rigid_bones_and_normalized_bind_weights() {
             assert!((a.distance(c) - b.distance(d)).abs() < 0.0001);
         }
     }
+}
+
+#[test]
+fn regrip_transfers_load_and_feeds_the_barrel() {
+    let mut trial = Trial::new(Pen::default());
+    let initial = trial.barrel();
+    let mut stations = Vec::new();
+    let mut changing = [false; 2];
+    for i in 54..regrip::FRAMES {
+        trial.seek(i as u64 * 24);
+        let active = trial.hits.map(|h| h.compression > 0.);
+        assert!(active[0] && (active[1] || active[2]));
+        for j in 0..2 {
+            changing[j] |= !active[j + 1];
+        }
+        let s = (trial.hits[0].point - trial.barrel()).dot(trial.rod.axis);
+        stations.push(s);
+    }
+    assert_eq!(changing, [true, true]);
+    assert!(stations.windows(2).all(|a| (a[1] - a[0]).abs() < 1.25));
+    assert!((stations.last().unwrap() - stations[0] - 36.4).abs() < 1e-5);
+    assert!(initial.distance(trial.barrel()) < 1e-6);
+}
+
+#[test]
+fn flexion_changes_actual_fold_geometry() {
+    let skin = Surface::default();
+    let detail = folds::FineSkin::new(&skin, 2);
+    let measure = |t| {
+        let points = skin.deform(&gestures::pose(t));
+        let a = detail.deform(&points, 1., 1.);
+        let b = detail.deform(&points, 0., 1.);
+        let mut peak = 0.0f32;
+        for ((p, q), r) in a.iter().zip(b.iter()).zip(&detail.material) {
+            let [x, y, z, _] = *r;
+            if (x - 14.).abs() < 8. && (y - 145.).abs() < 5. && z > 5. {
+                peak = peak.max(glam::Vec3::from(*p).distance(glam::Vec3::from(*q)));
+            }
+        }
+        peak
+    };
+    let (rest, bent) = (measure(0.), measure(0.85));
+    println!("middle palmar PIP displacement mm {rest} {bent}");
+    assert!(bent > rest + 0.1 && bent < 1.);
 }

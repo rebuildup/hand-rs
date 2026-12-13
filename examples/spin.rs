@@ -20,7 +20,7 @@ fn main() {
         let mut yaw = 0.;
         let mut last = t.rod.axis;
         let mut end = 0.;
-        for i in 0..84 {
+        for i in 0..hand_motion::regrip::FRAMES as u64 {
             t.seek(i * 24);
             if t.released {
                 break;

@@ -14,7 +14,7 @@ fn main() -> std::io::Result<()> {
     let skin = Surface::default();
     let mut sim = Trial::new(Pen::default());
     let mut worst = 0.0f64;
-    for i in 0..84 {
+    for i in 0..regrip::FRAMES as u64 {
         sim.seek(i * 24);
         let s = sim.skeleton();
         let sample = &sim.path[(i as usize).saturating_sub(22).min(32)];

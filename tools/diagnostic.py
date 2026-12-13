@@ -52,7 +52,7 @@ def view(frame, bounds, axes, center, halfwidth):
 def chart(frame):
     ax=fig.add_axes((.527,.115,.427,.196))
     ax.axis('off')
-    ax.set(xlim=(0,.83),ylim=(0,1.8))
+    ax.set(xlim=(0,path[-1,0]),ylim=(0,1.8))
     ax.axvspan(.29,.47,facecolor=palette[0],alpha=.075)
     for y in (0,.8,1.6):
         ax.axhline(y,lw=.6,color=muted,alpha=.28)

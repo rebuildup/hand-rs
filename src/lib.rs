@@ -16,6 +16,9 @@ pub(crate) fn ease(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
+pub mod regrip;
 pub mod throw;
 pub mod trick;
 pub use throw::Pen;
+pub mod folds;
+pub mod gestures;

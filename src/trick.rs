@@ -29,6 +29,7 @@ fn reach(rig: &mut Skeleton, d: usize, goal: V) {
     let rest = REST[d].map(V::from_array);
     let v = goal - f.joint[0];
     let dir = v.normalize();
+    let wrist = rig.wrist;
     let chain = |a: f64| {
         let p = Q::from_axis_angle(hinge(d, 1), a);
         let q = p * Q::from_axis_angle(hinge(d, 2), a * if d == 0 { 0.29 } else { 0.52 });
@@ -53,11 +54,12 @@ fn reach(rig: &mut Skeleton, d: usize, goal: V) {
     let from = (aim * (rest[1] - rest[0]))
         .reject_from_normalized(dir)
         .normalize();
-    let pole = match d {
-        0 => V::new(1., -0.2, 0.27),
-        1 => V::new(0.42, 1., -0.11),
-        _ => V::new(-0.04, 1., -0.23),
-    }
+    let pole = (wrist
+        * match d {
+            0 => V::new(1., -0.2, 0.27),
+            1 => V::new(0.42, 1., -0.11),
+            _ => V::new(-0.04, 1., -0.23),
+        })
     .reject_from_normalized(dir)
     .normalize();
     let base = Q::from_axis_angle(dir, dir.dot(from.cross(pole)).atan2(from.dot(pole))) * aim;
@@ -168,9 +170,9 @@ impl Trial {
             return frame.touch[d].pad(frame.pose.rod(Pen::default()), d);
         }
         let (leave, land, away) = if d == 1 {
-            (1., 25., V::new(25., 69., -31.))
+            (1., 25., V::new(21., 59., -22.))
         } else {
-            (6., 30., V::new(-26., 51., -15.))
+            (6., 30., V::new(-24., 31., -16.))
         };
         let from = self.goal(leave, d);
         let to = self.goal(land, d);
@@ -207,21 +209,35 @@ impl Trial {
             self.rod.axis = Q::from_scaled_axis(self.rod.omega * dt) * self.rod.axis;
             return;
         }
+        if (t < 0. || t > N as f64) && self.drop_at.is_none() {
+            self.handle(t);
+            return;
+        }
         let frame = Self::sample(&self.path, t);
         self.rod = frame.pose.rod(self.pen);
         self.hits = std::array::from_fn(|d| frame.touch[d].contact(self.rod, d));
     }
     pub fn skeleton(&self) -> Skeleton {
         let time = self.tick as f64 / TICKS as f64 - START as f64;
-        let open = ease(-10., 12., time) * (1. - ease(21., 41., time))
-            + 0.14 * (1. - ease(-22., -11., time))
-            + 0.15 * ease(40., 50., time) * (1. - ease(50., 61., time));
+        let release = ease(-15., 2., time) * (1. - ease(19., 30., time));
+        let walk = ease(32., 51., time) * (1. - ease(92., 117., time));
         let mut pose = State::default();
-        pose.active.opposition = 0.53;
-        pose.active.spread = -0.65;
-        pose.angles[2] = [0.62, 0.63, 0.29];
-        pose.angles[3] = [0.28 - 0.22 * open, 0.43 - 0.04 * open, 0.22 - 0.05 * open];
-        pose.angles[4] = [0.31 - 0.17 * open, 0.55 - 0.06 * open, 0.29 - 0.04 * open];
+        if self.drop_at.is_none() {
+            pose.active.roll = crate::regrip::roll(time) / 1.32;
+        }
+        pose.active.opposition = 0.65;
+        pose.active.spread = -0.55;
+        pose.angles[2] = [0.67, 0.63, 0.29];
+        pose.angles[3] = [
+            0.45 - 0.23 * release - 0.22 * walk,
+            1.44 - 0.08 * release,
+            0.89,
+        ];
+        pose.angles[4] = [
+            0.18 - 0.13 * release - 0.09 * walk,
+            1.46 - 0.12 * release,
+            0.88,
+        ];
         let mut rig = Skeleton::new(Body::default(), &pose);
         for (d, &pad) in self.pads.iter().enumerate() {
             reach(&mut rig, d, pad);
