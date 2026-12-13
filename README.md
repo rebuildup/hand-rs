@@ -41,7 +41,7 @@ Rust クレート名は既存の `hand-motion` を継続。0.6.0 開発版。
 
 ## Rust から使う
 
-ローカル依存は Cargo.toml の dependencies に `hand-motion = { path = "../hand-motion" }` を追加する。右手系、+Y が指先側、+X が親指側、+Z が掌側。mm、秒、rad、N を使用する。
+ローカル依存は Cargo.toml の dependencies に `hand-motion = { path = "../hand-rs" }` を追加する。右手系、+Y が指先側、+X が親指側、+Z が掌側。mm、秒、rad、N を使用する。
 
 ```rust
 use hand_motion::{Body, Drive, State, Skeleton, Surface};
@@ -61,10 +61,12 @@ State::advance は絶対 tick を受け取る。1秒2400 tick。巻き戻す場�
 
 ## ビルドと再生成
 
-Rust 1.100.1 で検証。HTML の再生成には Python、NumPy、Pillow も使う。ソースの vendor と .cargo/config.toml により、導入済みのツールチェーンだけでオフラインビルドできる。WASM ターゲット未導入時は先に `rustup target add wasm32-unknown-unknown` を実行する。
+`assets/skin.npz` は生成物のため Git の管理対象から除いている。初回の `python tools/bundle.py` が自動生成する。Blender でテクスチャを先に使う場合や 0.2〜0.5 のブランチを再現する場合は、プロジェクト直下で `python tools/skin_fields.py` を実行する。Rust のビルドと無地の立体にはこのファイルは不要。
+
+Rust 1.100.1 で検証。HTML の再生成には Python、NumPy、SciPy、Pillow も使う。ソースの vendor と .cargo/config.toml により、導入済みのツールチェーンだけでオフラインビルドできる。WASM ターゲット未導入時は先に `rustup target add wasm32-unknown-unknown` を実行する。
 
 ```sh
-cargo test --locked --offline
+cargo test --release --locked --offline
 cargo build --release --offline --target wasm32-unknown-unknown
 python tools/bundle.py
 mkdir -p output
@@ -109,7 +111,7 @@ blender -b --python-exit-code 1 -P tools/clay_blend.py -- output/turn output/tur
 
 次のBlenderと内部比較用の経路は従来の制御メッシュを使用する。シワを細分化したメッシュで見るときは上記の無地版を使う。
 
-Blender 4.3.2、NumPy、Pillow、Intel Open Image Denoise 2.5.1 の oidnDenoise、FFmpeg、Bash を使用。下記はプロジェクト直下で実行する。依存ツールは別途必要。配布メッシュの作り直しにだけ SciPy と [原本](notices/mesh.md) が必要になる。
+Blender 4.3.2、NumPy、Pillow、Intel Open Image Denoise 2.5.1 の oidnDenoise、FFmpeg、Bash を使用。下記はプロジェクト直下で実行する。依存ツールは別途必要。上記の皮膚データを生成しておく。配布メッシュ自体を再構築する場合は [原本](notices/mesh.md) も用意する。
 
 ```sh
 blender -b -t 8 -P tools/render.py -- output/study.bin output/study-src 960 8 0:144

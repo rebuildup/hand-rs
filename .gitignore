@@ -13,3 +13,4 @@ __pycache__/
 *.top
 *.bundle
 *.zip
+/assets/skin.npz
