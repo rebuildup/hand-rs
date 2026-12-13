@@ -3,6 +3,7 @@
 pub mod motion;
 pub mod pen;
 pub mod skeleton;
+mod strain;
 pub mod surface;
 mod wasm;
 pub use glam::{DQuat as Q, DVec3 as V};

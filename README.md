@@ -1,4 +1,4 @@
-# Hand Motion
+# Hand Motion 0.2.0
 
 肘付近から指先までの右手を動かす Rust ライブラリと WASM 試作。出力したメッシュを Blender で撮影できる。外部通信なしで動くデモは **dist/hand-motion.html**。WebGL 2 と WebAssembly が使えるブラウザで開く。
 
@@ -6,7 +6,13 @@
 
 - **前腕と指の連動**　手首を反らす、能動的に指を伸ばす、順に曲げる、脱力するという6秒間の試作。ドラッグで回転、ホイールで拡大、ダブルクリックで視点を戻す。
 - **ペンの回転**　弾く時間50 ms、受ける時刻560 ms で一周。受けを500 msに変えると半周で止まる。ペンの質量12 g、長さ148 mm、半径5 mm。シミュレーション1.4秒を初期値0.4倍速で表示する。
-- **手動操作**　手首を反らすと受動的に指が曲がる。各指の指令を負側へ調整すると連動に逆らって伸ばせる。内部計算の操作用なので、最終レンダーの表面材質は省略している。
+- **手動操作**　手首を反らすと受動的に指が曲がる。各指の指令を負側へ調整すると連動に逆らって伸ばせる。「関節ごとの微調整」で15個の追加指令を調整する。「透過PNG」は現在のWebGL画面を透過で保存する。プレビュー用のシェーダーでは爪の厚み、間接光、皮膚の散乱を簡略化している。
+
+## 手首と皮膚の変更
+
+手首の中心線を長さ64 mmの円弧とし、軸に直交する断面を回す。手の骨格、指の付け根、皮膚が同じ円弧の終点と向きを使う。指の関節では回転を補間し、掌から水かきにかけて周辺の辺の向きと長さを反復調整する。親指の対立には曲げ量に応じた制限を設けた。これはアニメーション用の近似で、個々の手根骨の接触は解いていない。
+
+Blenderでは手の甲と掌に別々の色と高さの分布を与えた。素材座標を基準姿勢に固定し、動きに合わせて皮膚の模様を追従させる。爪は細分化後の皮膚を基準に配置し、フレームごとに位置と法線を再取得する。
 
 ## 実装範囲
 
@@ -38,7 +44,7 @@ State::advance は絶対 tick を受け取る。1秒2400 tick。巻き戻す場�
 
 ## ビルドと再生成
 
-Rust 1.100.1 で検証。ソースの vendor と .cargo/config.toml により、導入済みのツールチェーンだけでオフラインビルドできる。WASM ターゲット未導入時は先に `rustup target add wasm32-unknown-unknown` を実行する。
+Rust 1.100.1 で検証。HTML の再生成には Python、NumPy、Pillow も使う。ソースの vendor と .cargo/config.toml により、導入済みのツールチェーンだけでオフラインビルドできる。WASM ターゲット未導入時は先に `rustup target add wasm32-unknown-unknown` を実行する。
 
 ```sh
 cargo test --locked --offline
@@ -57,9 +63,9 @@ WASM の利用例は tools/viewer.html と tools/check.mjs。reset で個体・�
 Blender 4.3.2、NumPy、Pillow、Intel Open Image Denoise 2.5.1 の oidnDenoise、FFmpeg、Bash を使用。下記はプロジェクト直下で実行する。依存ツールは別途必要。配布メッシュの作り直しにだけ SciPy と [原本](notices/mesh.md) が必要になる。
 
 ```sh
-blender -b -t 8 -P tools/render.py -- output/study.bin output/study-src 1152 9 0:144
-blender -b -t 8 -P tools/render.py -- output/turn.bin output/turn-src 1024 9 0:84
-blender -b -t 8 -P tools/render.py -- output/study.bin output/still-src 1920 28 18
+blender -b -t 8 -P tools/render.py -- output/study.bin output/study-src 1152 10 0:144
+blender -b -t 8 -P tools/render.py -- output/turn.bin output/turn-src 1024 10 0:84
+blender -b -t 8 -P tools/render.py -- output/study.bin output/still-src 1920 32 19
 python tools/finish.py output/study-src output/study oidnDenoise
 python tools/finish.py output/turn-src output/turn oidnDenoise
 python tools/finish.py output/still-src output/still oidnDenoise
@@ -67,7 +73,18 @@ bash tools/encode.sh output/study 24
 bash tools/encode.sh output/turn 24
 ```
 
-tools/finish.py は既存の preview フレームをスキップする。演技や照明を更新した場合は出力先を変える。alpha は透過 PNG 連番、preview は背景合成済み。動画は alpha.mov と preview.mp4。ペンは 60 Hz でサンプルして 24 fps で再生する。出力済みのペン映像で静止部分の先頭9枚は同一の静止画を使用した。本番の線形 EXR、独立した手とペンのマット、モーションブラーは未実装。
+tools/finish.py は既存の preview フレームをスキップする。演技や照明を更新した場合は出力先を変える。alpha は透過 PNG 連番、preview は背景合成済み。動画は alpha.mov と preview.mp4。ペンは 60 Hz でサンプルして 24 fps で再生する。本番の線形 EXR、独立した手とペンのマット、モーションブラーは未実装。
+
+## Blenderでの再撮影
+
+下記でカメラ、照明、マテリアル、テクスチャ、手と爪の相対シェイプキーを含む .blend が作れる。フレーム1はRustのサンプル0に対応し、各サンプル間を線形補間する。ペンは位置と回転のキーフレームを持つ。保存したシーンで動き自体を再計算するときは、Rustの入力を変更して再出力する。Blender内での操作用ボーンは含まない。シーンの出力設定は1920×1080、24 fps、64 samples。配布MOVは上記の低解像度の出力に外部のノイズ除去をかけている。
+
+```sh
+blender -b -t 4 --python-exit-code 1 -P tools/render.py -- output/study.bin output/scene 1920 32 0:144 --blend
+blender -b -t 4 --python-exit-code 1 -P tools/render.py -- output/turn.bin output/scene 1920 32 0:84 --blend
+blender -b output/scene/study.blend --python-exit-code 1 -P tools/check_blend.py -- output/study.bin
+blender -b output/scene/turn.blend --python-exit-code 1 -P tools/check_blend.py -- output/turn.bin
+```
 
 ## 出典
 

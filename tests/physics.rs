@@ -118,3 +118,58 @@ fn refine_contact_step() {
     assert!(worst < 0.05);
     assert!(b.rod.axis.distance(V::Y) < 0.01);
 }
+
+#[test]
+fn wrist_sections_keep_width_depth_and_centerline_length() {
+    for angle in [-1., -0.69, -0.2, 0., 0.01, 0.6, 1.] {
+        for roll in [-0.92, 0., 0.91] {
+            let mut state = State::default();
+            state.active.wrist = angle;
+            state.active.roll = roll;
+            let rig = Skeleton::new(Body::default(), &state);
+            let sample = |x, y, z| rig.wrist_frame(V::new(x, y, z));
+            for y in [-32., -21., -6., 0., 5., 21., 32.] {
+                let width = sample(30., y, 0.) - sample(-30., y, 0.);
+                let depth = sample(0., y, 20.) - sample(0., y, -20.);
+                let tangent = (sample(0., y + 0.001, 0.) - sample(0., y - 0.001, 0.)) / 0.002;
+                assert!((width.length() - 60.).abs() < 1e-8);
+                assert!((depth.length() - 40.).abs() < 1e-8);
+                assert!((tangent.length() - 1.).abs() < 1e-7);
+                assert!(tangent.dot(width).abs() < 0.001 && tangent.dot(depth).abs() < 0.001);
+            }
+        }
+    }
+}
+#[test]
+fn surface_strain_stays_bounded_in_both_shots() {
+    let skin = Surface::default();
+    let check = |points: Vec<V>| {
+        for face in &skin.faces {
+            let [a, b, c, d] = face.map(|i| i as usize);
+            let rest = |i: usize| skin.rest[i].p;
+            if rest(a).y.abs() > 205. {
+                continue;
+            }
+            let original = (rest(c) - rest(a)).cross(rest(d) - rest(b)).length();
+            let ratio = (points[c] - points[a])
+                .cross(points[d] - points[b])
+                .length()
+                / original;
+            assert!((0.63..1.52).contains(&ratio), "{face:?} {ratio}");
+        }
+    };
+    let mut state = State::default();
+    state.advance(Body::default(), 1400, |_| study(0.));
+    state.tick = 0;
+    for tick in [0, 2500, 4000, 5500, 8100, 9600, 10300, 13000] {
+        state.advance(Body::default(), tick, study);
+        check(skin.deform(&Skeleton::new(Body::default(), &state)));
+    }
+    let mut trial = Trial::new(Timing::default());
+    for frame in [0, 12, 14, 15, 16, 17, 18, 19, 25, 35, 60, 83] {
+        while trial.tick < frame * 40 {
+            trial.step()
+        }
+        check(trial.vertices(&skin));
+    }
+}

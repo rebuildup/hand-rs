@@ -130,27 +130,29 @@ impl State {
 /// Six second shot: passive extension, active opening, sequential flexion, release.
 pub fn study(t: f64) -> Drive {
     let pulse = |s: f64, a: f64, b: f64, e: f64| ease(s, a, t) * (1. - ease(b, e, t));
-    let wrist = -0.69 * pulse(0.22, 1.33, 2.16, 3.20) + 0.14 * pulse(3., 4.12, 4.38, 5.82);
-    let open = pulse(1.38, 2.16, 2.52, 3.4);
-    let grasp = pulse(2.88, 4.02, 4.24, 5.63);
+    let wrist = -0.38 * pulse(0.22, 1.58, 1.7, 3.1) + 0.13 * pulse(2.82, 3.72, 3.85, 5.2)
+        - 0.075 * pulse(4.42, 5.05, 5.14, 5.86);
+    let open = pulse(1.24, 2.16, 2.36, 3.28);
+    let grasp = pulse(3.07, 4.09, 4.33, 5.38);
     let mut a = Drive {
         wrist,
-        roll: -0.25 + 0.86 * pulse(0.35, 2.35, 2.63, 4.75) - 0.32 * pulse(3., 4.6, 4.69, 5.98),
-        spread: 0.27 * open - 0.57 * grasp,
-        opposition: 0.19 - 0.14 * open + 0.69 * grasp,
-        effort: 0.45 * open + 0.54 * grasp,
+        roll: -0.15 + 0.56 * pulse(0.47, 2.16, 2.28, 4.17) - 0.24 * pulse(3.54, 4.6, 4.69, 5.80),
+        spread: -0.78 + 0.68 * open + 0.30 * grasp,
+        opposition: 0.20 - 0.16 * open + 0.24 * grasp,
+        effort: 0.29 * open + 0.58 * grasp,
         ..Drive::default()
     };
-    a.curl[0] = 0.15 + 0.31 * grasp - 0.23 * open;
+    a.curl[0] = 0.12 + 0.17 * grasp - 0.135 * open;
     for (d, value) in a.curl.iter_mut().enumerate().skip(1) {
         let n = (4 - d) as f64;
-        *value = -0.27 * open
-            + (0.84 - n * 0.107)
+        let rest = 0.256 - n * 0.056;
+        *value = rest - (rest + 0.095) * open
+            + (0.81 - n * 0.073 - rest)
                 * pulse(
-                    2.65 + n * 0.16,
-                    3.63 + n * 0.17,
-                    4.14 + n * 0.04,
-                    5.32 + n * 0.15,
+                    2.58 + n * 0.115,
+                    3.58 + n * 0.13,
+                    4.17 + n * 0.04,
+                    5.36 + n * 0.11,
                 );
     }
     a

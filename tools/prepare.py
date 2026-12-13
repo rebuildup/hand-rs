@@ -4,7 +4,7 @@ from pathlib import Path
 from scipy.sparse import coo_matrix,diags
 from scipy.sparse.linalg import spsolve
 from scipy.interpolate import CubicSpline
-a=np.load("raw1.npz",allow_pickle=True)
+a=np.load("raw1.npz",allow_pickle=False)
 v=a['v'][:,[0,2,1]]-[1405,345,10]
 v[:,1]*=-1
 f=a['f'].astype(int)
@@ -56,6 +56,14 @@ L=diags(M.sum(1).A.ravel())-M
 w=np.eye(6)[label]
 free=label<0
 w[free]=spsolve(L[free][:,free],-L[free][:,~free]@w[~free])
+from sculpt import relief,smooth
+# Diffuse the abrupt seed boundaries without leaking through the gaps.
+B=diags(1/M.sum(1).A.ravel())@M
+factor=(smooth(0,18,y)*smooth(124,101,y))[:,None]*.64
+for _ in range(5):
+    w+=(B@w-w)*factor
+w[:,0]*=smooth(6,31,y)
+v=relief(v,w)
 # Tint at distal sites and nail plates, in the reference pose.
 nail=np.zeros(len(v));blush=nail.copy()
 for d,(center,t,n,radius,length) in enumerate([

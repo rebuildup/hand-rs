@@ -30,6 +30,17 @@ s.render.image_settings.color_mode='RGBA'
 s.render.image_settings.file_format='PNG'
 s.view_settings.view_transform='AgX'
 s.view_settings.look='AgX - Medium High Contrast'
+# Supply the actual, co-registered diffuse field to the external denoiser.
+s.view_layers[0].use_pass_diffuse_color=True
+s.use_nodes=True
+tree=s.node_tree
+source=next(n for n in tree.nodes if n.type=='R_LAYERS')
+aux=tree.nodes.new('CompositorNodeOutputFile')
+aux.format.file_format='PNG'
+aux.format.color_mode='RGB'
+aux.base_path=str(dest/'albedo')
+aux.file_slots[0].path='####'
+tree.links.new(source.outputs['DiffCol'],aux.inputs[0])
 s.world=bpy.data.worlds.new('Studio')
 s.world.color=(.22,.23,.28)
 def obj(name,data):
@@ -74,54 +85,59 @@ def ramp(v,a,b):
 coord=attribute('bind',1)
 def noise(size,detail):
     return new('TexNoise',Vector=coord,Scale=size,Detail=detail,Roughness=.62).outputs[0]
-nail=ramp(attribute('nail'),.34,.54)
-flush=attribute('flush')
-tone=mix(ramp(noise(13,5),.22,.78),(.43,.184,.114,1),(.54,.239,.147,1))
-tone=mix(flush,tone,(.53,.173,.126,1))
-tone=mix(nail,tone,(.64,.303,.246,1))
-# Fine joint folds follow rest coordinates, including through pronation.
-sep=new('SeparateXYZ',Vector=coord)
-xx,yy,zz=sep.outputs[:3]
-def mathnode(op,a,b):
-    v=new('Math');v.operation=op
-    plug(v.inputs[0],a);plug(v.inputs[1],b)
-    return v.outputs[0]
-add=lambda a,b:mathnode("ADD",a,b)
-mul=lambda a,b:mathnode("MULTIPLY",a,b)
-wave=add(mul(yy,352),mul(noise(14,3),11))
-mask=np.zeros(len(v))
-for d,pairs in enumerate([[58,83],[92,137,161],[96,145,171],[92,136,162],[84,119,140]]):
-    for c in pairs:
-        mask+=v[:,3+d]*np.exp(-((v[:,1]-c)/6)**2)
-mask+=.62*np.exp(-((v[:,1]+3)/10)**2)
-m.attributes.new('fold','FLOAT','POINT').data.foreach_set('value',mask.astype('f4'))
-folds=mul(attribute('fold'),ramp(mathnode('SINE',wave,0),.14,.97))
-tone=mix(mul(folds,.38),tone,(.26,.079,.047,1))
+# Paired material charts. Normals in the rest pose select a chart even after
+# the wrist and forearm have rotated through to the opposite side.
+raw=np.load(asset.parent/'skin.npz')
+side=np.array([a.normal.z for a in m.vertices])
+attr=m.attributes.new('side','FLOAT','POINT')
+attr.data.foreach_set('value',np.clip(side*1.65+.5,0,1).astype('f'))
+side=attribute('side')
+uv=new('VectorMath');uv.operation='MULTIPLY_ADD'
+plug(uv.inputs[0],coord);plug(uv.inputs[1],(.625,1/4.8,0));plug(uv.inputs[2],(.375,2.70/4.8,0))
+def layer(name):
+    pixels=raw[name]
+    im=bpy.data.images.new(name,width=pixels.shape[1],height=pixels.shape[0],alpha=True,float_buffer=False)
+    im.colorspace_settings.name='Non-Color'
+    im.alpha_mode='CHANNEL_PACKED'
+    im.pixels.foreach_set((pixels.astype('f')/255).ravel())
+    im.update()
+    node=new('TexImage',Vector=uv.outputs[0]);node.image=im;node.extension='EXTEND'
+    return node.outputs
+back=layer('back');palm=layer('palm')
+color=mix(side,back[0],palm[0])
+height=mix(side,back[1],palm[1])
+tone=mix(.075,color,mix(noise(25,3),(.41,.245,.144,1),(.53,.153,.086,1)))
 plug(p.inputs['Base Color'],tone)
-plug(p.inputs['Roughness'],mix(nail,mix(noise(28,3),(.38,)*4,(.59,)*4),(.28,)*4))
-plug(p.inputs['Subsurface Weight'],.15)
-plug(p.inputs['Subsurface Scale'],.024)
-plug(p.inputs['Specular IOR Level'],.34)
-bump=new('Bump',Strength=.42,Distance=.0011,Height=add(noise(160,3),mul(-.80,folds)))
+plug(p.inputs['Roughness'],mix(noise(46,3),(.285,)*4,(.63,)*4))
+plug(p.inputs['Subsurface Weight'],.32)
+plug(p.inputs['Subsurface Scale'],.013)
+plug(p.inputs['Specular IOR Level'],.31)
+detail=new('Bump',Strength=.47,Distance=.0018,Height=noise(193,3))
+bump=new('Bump',Strength=.72,Distance=.020,Height=height,Normal=detail.outputs[0])
 plug(p.inputs['Normal'],bump.outputs[0])
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from plates import bind_plates
+update_plates=bind_plates(o,s)
 def point(o,target):
     o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
 def light(location,power,size,color):
     d=bpy.data.lights.new('Softbox','AREA')
     d.energy=power;d.shape='DISK';d.size=size;d.color=color
     l=obj('Softbox',d);l.location=location;point(l,(0,.7,0))
-light((-2,2,-3.8),200,3.6,(1,.84,.73))
-light((2.4,.2,2.4),290,2.4,(1,.72,.54))
-light((2,-3,-1),110,2.6,(.65,.78,1.))
+light((-3.1,1.7,-2.3),210,2.23,(1,.86,.78))
+light((2.4,.2,2.4),117,2.5,(1,.83,.70))
+light((2,-3,-1),125,3.6,(.69,.84,1.))
+light((1.7,3.6,-3.7),97,2.25,(.91,.94,1.))
 cam=obj('Lens',bpy.data.cameras.new('Lens'));s.camera=cam
 cam.data.type='ORTHO'
-cam.data.ortho_scale=3.94
+reference='--reference' in args[5:]
+cam.data.ortho_scale=3.94 if reference else 3.86
 target=(0,.34,.08)
-cam.location=(1.6,.62,-6)
+cam.location=(1.6,.62,-6) if reference else (1.47,1.52,-6)
 point(cam,target)
 cam.rotation_mode='QUATERNION'
 from mathutils import Quaternion
-cam.rotation_quaternion=cam.rotation_quaternion@Quaternion((0,0,1),math.radians(2))
+cam.rotation_quaternion=cam.rotation_quaternion@Quaternion((0,0,1),math.radians(2 if reference else 20))
 # A marked pen uses the centre and axis integrated by the free-body solver.
 rodfile=Path(cache).with_suffix('.csv')
 if rodfile.exists():
@@ -152,18 +168,25 @@ if rodfile.exists():
     for x in [45,48,64,-60,-58,-29,29]:
         band(x,1.25 if x in (45,-60) else .55,5.11,silver)
     for x in range(50,64,2):band(x,.5,5.1,carbon)
-    light((-1.8,1.85,3.9),175,3.2,(.81,.89,1.))
-    cam.data.ortho_scale=3.46
+    light((-1.8,1.85,3.9),110,3.2,(.81,.89,1.))
+    cam.data.ortho_scale=3.69
     cam.rotation_mode="XYZ"
-    cam.location=(3.1,1.8,5.6)
+    cam.location=(3.1,2.46,5.35)
     point(cam,(.08,.76,.42))
     cam.rotation_mode='QUATERNION'
-    cam.rotation_quaternion=cam.rotation_quaternion@Quaternion((0,0,1),math.radians(-32))
+    cam.rotation_quaternion=cam.rotation_quaternion@Quaternion((0,0,1),math.radians(-40))
 
 def indices(value):
     for part in value.split(','):
         if ':' in part:yield from range(*map(int,part.split(':')))
         else:yield int(part)
+save_scene=('--blend' in args[5:])
+if save_scene:
+    actors=[bpy.data.objects['Forearm'], bpy.data.objects['Nail plates']]
+    samples_by_actor=[[],[]]
+    shots=list(indices(selection))
+    if shots!=list(range(len(seq))):
+        raise ValueError('The scene archive requires the complete shot.')
 for i in indices(selection):
     s.frame_set(i)
     if rodfile.exists():
@@ -171,5 +194,60 @@ for i in indices(selection):
         pivot.rotation_quaternion=Vector((0,0,1)).rotation_difference(Vector(rodseq[i,3:]))
     m.vertices.foreach_set('co',np.ascontiguousarray(seq[i]*.01).ravel())
     m.update()
-    s.render.filepath=str(dest/('%04d.png'%i))
-    bpy.ops.render.render(write_still=True)
+    update_plates()
+    if save_scene:
+        for actor,tracks in zip(actors,samples_by_actor):
+            xyz=np.empty(len(actor.data.vertices)*3,'f')
+            actor.data.vertices.foreach_get('co',xyz)
+            tracks.append(xyz)
+        if rodfile.exists():
+            if i:
+                if pivot.rotation_quaternion.dot(previous)<0:
+                    pivot.rotation_quaternion.negate()
+            previous=pivot.rotation_quaternion.copy()
+            for channel in ['location','rotation_quaternion']:
+                pivot.keyframe_insert(data_path=channel,frame=i+1)
+    else:
+        s.render.filepath=str(dest/('%04d.png'%i))
+        bpy.ops.render.render(write_still=True)
+
+if save_scene:
+    def linear(datablock):
+        for curve in datablock.animation_data.action.fcurves:
+            for point in curve.keyframe_points:point.interpolation='LINEAR'
+    for actor,tracks in zip(actors,samples_by_actor):
+        actor.data.vertices.foreach_set('co',tracks[0])
+        actor.shape_key_add(name='Basis',from_mix=False)
+        keys=actor.data.shape_keys
+        keys.use_relative=True
+        for i,xyz in enumerate(tracks[1:],1):
+            key=actor.shape_key_add(name=f'Sample {i+1:03d}',from_mix=False)
+            key.interpolation='KEY_LINEAR'
+            key.data.foreach_set('co',xyz)
+            # Cardinal hat functions reproduce exact samples at integer frames.
+            for frame,value in [(i,0.),(i+1,1.),(i+2,0.)]:
+                key.value=value
+                key.keyframe_insert(data_path='value',frame=frame)
+        linear(keys)
+    if rodfile.exists():linear(pivot)
+    for name in ['back','palm']:
+        im=bpy.data.images[name]
+        im.pack()
+        assert im.packed_file is not None
+    s.frame_start=1
+    s.frame_end=len(seq)
+    s.render.fps=24
+    s.frame_set(1)
+    s.render.filepath='//renders/'
+    aux.base_path='//renders/albedo/'
+    aux.mute=True
+    s.cycles.samples=64
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type=='VIEW_3D':
+                space=area.spaces.active
+                space.overlay.show_overlays=False
+                space.region_3d.view_perspective='CAMERA'
+                space.shading.color_type='SINGLE'
+                space.shading.single_color=(.69,.48,.36)
+    bpy.ops.wm.save_as_mainfile(filepath=str(dest/(Path(cache).stem+'.blend')),compress=True)

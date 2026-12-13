@@ -73,10 +73,10 @@ impl Trial {
                 0.,
                 0.6,
                 0.7 - 0.16 * close,
-                0.22 - 0.145 * close,
-                0.32 - 0.18 * close,
+                0.31 - 0.15 * close,
+                0.46 - 0.17 * close,
             ],
-            spread: -0.33 + 0.25 * close,
+            spread: -0.68 + 0.11 * close,
             ..crate::Drive::default()
         }
     }
@@ -168,7 +168,55 @@ impl Trial {
     /// correction, not an additional source of impulses on the rod.
     pub fn vertices(&self, skin: &crate::Surface) -> Vec<V> {
         let mut points = skin.deform(&self.skeleton());
+        // Slide the web between middle and ring over the tensioned plane.
+        // The relaxation is confined to the connective tissue at the cleft.
+        let mut sum = vec![(V::ZERO, 0.0); points.len()];
+        for _ in 0..12 {
+            sum.fill((V::ZERO, 0.0));
+            for face in &skin.faces {
+                for k in 0..4 {
+                    let i = face[k] as usize;
+                    sum[i].0 += points[face[(k + 1) % 4] as usize];
+                    sum[i].1 += 1.0;
+                }
+            }
+            for (i, v) in skin.rest.iter().enumerate() {
+                let u = ease(14., 4., (v.p.x - 1.).abs()) * ease(15., 4., (v.p.y - 114.).abs());
+                if u > 0. {
+                    points[i] = points[i].lerp(sum[i].0 / sum[i].1, u * 0.67);
+                }
+            }
+        }
+        let thumb = self.base.fingers[0].joint;
         for (p, vertex) in points.iter_mut().zip(&skin.rest) {
+            // Keep both pinching fingers on the outside of the thumb pad.
+            if vertex.p.y > 128. && vertex.weights[1] + vertex.weights[2] > 0.95 {
+                let axis = thumb[3] - thumb[2];
+                let t = (*p - thumb[2]).dot(axis) / axis.length_squared();
+                let center = thumb[2] + axis * t.clamp(-0.65, 1.);
+                let v = *p - center;
+                let radius = 12.9 - 3.3 * ease(0., 1., t);
+                let h = radius - v.length();
+                let sign = if vertex.weights[1] > 0.5 { 1. } else { -1. };
+                let delta = (*p - self.pads[0].pos) * V::new(0., 1., 1.);
+                let radial = delta
+                    - axis
+                        * V::new(0., 1., 1.)
+                        * ((delta.dot(axis) / (axis.y * axis.y + axis.z * axis.z))
+                            .clamp(-1.7, 0.0));
+                let x = sign * (*p - self.pads[0].pos).x;
+                let wall = (11.7 - 1.7 * ease(0., 1., t)) * ease(17., 7., radial.length());
+                let slide = wall - x;
+                if sign < 0. && radial.length() < 18. {
+                    p.x += sign
+                        * 0.5
+                        * (slide + (slide * slide + 4.5).sqrt())
+                        * ease(18., 15., radial.length());
+                } else {
+                    *p += v.normalize_or_zero() * (0.5 * (h + (h * h + 1.).sqrt()));
+                }
+            }
+
             let axial = (*p - self.rod.center)
                 .dot(self.rod.axis)
                 .clamp(-self.rod.length / 2., self.rod.length / 2.);
@@ -178,6 +226,7 @@ impl Trial {
                 *p += v.normalize_or_zero() * (self.rod.radius + 0.4 - v.length());
             }
         }
+        crate::strain::limit(&skin.faces, &skin.rest, &mut points, 1.);
         points
     }
 }

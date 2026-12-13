@@ -41,15 +41,35 @@ pub struct Digit {
 pub struct Skeleton {
     pub fingers: [Digit; 5],
     pub wrist: Q,
+    pub flexion: f64,
+    pub shift: V,
     pub roll: f64,
     pub body: Body,
     pub load: f64,
+}
+// A neutral axis with a straight tangent at each end. Its derivative is a
+// unit vector; sections normal to the tangent are rigid, even at the extremes.
+const HALF: f64 = 32.;
+fn arc(angle: f64, distance: f64) -> V {
+    let theta = angle * distance / (2. * HALF);
+    let h = theta * 0.5;
+    let length = distance
+        * if h.abs() < 1e-6 {
+            1. - h * h / 6.
+        } else {
+            h.sin() / h
+        };
+    V::new(0., length * h.cos() - HALF, length * h.sin())
+}
+fn arc_shift(angle: f64) -> V {
+    arc(angle, 2. * HALF) - Q::from_rotation_x(angle) * V::Y * HALF
 }
 impl Skeleton {
     pub fn new(b: Body, s: &State) -> Self {
         let a = s.active;
         let roll = a.roll * 1.32;
         let wrist = Q::from_rotation_y(roll) * Q::from_rotation_x(a.wrist);
+        let shift = Q::from_rotation_y(roll) * arc_shift(a.wrist);
         let mut fingers = [Digit::default(); 5];
         let cup = 0.24 * (s.angles[3][0] + s.angles[4][0]).max(0.);
         for d in 0..5 {
@@ -57,9 +77,13 @@ impl Skeleton {
             let [x, y, z] = s.angles[d];
             let m = Q::from_rotation_y(cup * [0., 0., 0., 0.37, 0.76][d]);
             let f = &mut fingers[d];
-            f.joint[0] = wrist * (m * rest[0]) * b.scale;
+            f.joint[0] = (wrist * (m * rest[0]) + shift) * b.scale;
             if d == 0 {
-                let o = a.opposition;
+                // Opposing the thumb and curling its MCP share the thenar workspace.
+                // Roll off redundant excursions before the web folds onto itself.
+                let onset = 0.66 - 0.21 * ease(0.0, 0.195, y) - 0.25 * ease(0.21, 0.32, y);
+                let excess = (a.opposition - onset).max(0.);
+                let o = a.opposition.min(onset) + 0.056 * (excess / 0.056).tanh();
                 f.rot[0] = wrist
                     * Q::from_rotation_z(o * 0.54 + x)
                     * Q::from_rotation_y(-o * 1.08)
@@ -85,24 +109,43 @@ impl Skeleton {
         Self {
             fingers,
             wrist,
+            shift,
+            flexion: a.wrist,
             roll,
             body: b,
             load: s.tension.iter().flatten().sum::<f64>() / 35.,
         }
     }
+    /// Map the structural frame before applying tendons, muscle and skin corrections.
+    pub fn wrist_frame(&self, p: V) -> V {
+        let root = Q::from_rotation_y(self.roll);
+        if p.y <= -HALF {
+            root * p
+        } else if p.y < HALF {
+            let distance = p.y + HALF;
+            let cross = Q::from_rotation_x(self.flexion * distance / (2. * HALF));
+            root * (arc(self.flexion, distance) + cross * V::new(p.x, 0., p.z))
+        } else {
+            self.wrist * p + self.shift
+        }
+    }
     pub fn map(&self, p: V, weights: &[f64; 5]) -> V {
         let b = self.body;
-        if p.y < 6. {
-            let t = ease(-247., -10., p.y);
-            let m = ease(0., -154., p.y) * ease(-260., -196., p.y);
+        if p.y < -HALF {
+            let t = ease(-247., -HALF, p.y);
+            let m = ease(-HALF, -154., p.y) * ease(-260., -196., p.y);
             let mut v = p;
             let u = m * (0.12 * b.build + 0.038 * self.load);
             v.x *= 1. + u;
             v.z *= 1. + u * (1. + 0.4 * (p.x * 0.13).sin());
-            let twist = Q::from_rotation_y(self.roll * t);
-            return (twist * v).lerp(self.wrist * p, ease(-25., 6., p.y)) * b.scale;
+            return Q::from_rotation_y(self.roll * t) * v * b.scale;
+        }
+        let trunk = self.wrist_frame(p);
+        if p.y <= 6. {
+            return trunk * b.scale;
         }
         // Raised extensor paths, carried by the same wrist and digit transforms.
+        let raw = p;
         let mut p = p;
         if p.z < 0. && p.y < 106. {
             let mut h = 0.;
@@ -117,7 +160,7 @@ impl Skeleton {
                 * ease(0., -9., p.z)
                 * (0.65 + self.load.min(1.3) * 0.46);
         }
-        let mut out = self.wrist * p * b.scale;
+        let mut out = (trunk + self.wrist * (p - raw)) * b.scale;
         let base = out;
         for (d, &w) in weights.iter().enumerate() {
             if w < 0.00001 {
@@ -142,7 +185,15 @@ impl Skeleton {
                     v = alt;
                 }
             }
-            out += (v - base) * w;
+            if w > 0.99999 {
+                return v;
+            }
+            // Rotate partially attached tissue about the same joint.
+            let center = f.joint[0];
+            let relative = f.rot[0] * self.wrist.inverse();
+            let arc = center + Q::IDENTITY.slerp(relative, w) * (base - center);
+            let full = center + relative * (base - center);
+            out += arc - base + (v - full) * w;
         }
         out
     }

@@ -18,7 +18,16 @@ for file in sorted(Path(src).glob('*.png')):
         with start.open('wb') as stream:
             stream.write(('PF\n%d %d\n-1.0\n'%(w,h)).encode())
             (rgb*(a>0)).astype('<f4').tofile(stream)
-        subprocess.run([oidn,'--ldr',str(start),'--srgb','--threads','6','--affinity','0','-o',str(end)],check=True,stdout=subprocess.DEVNULL)
+        args=[]
+        guide=file.parent/'albedo'/file.name
+        if guide.is_file():
+            path=Path(tmp)/'guide.pfm'
+            field=np.array(Image.open(guide).convert('RGB'),dtype='f')/255
+            with path.open('wb') as stream:
+                stream.write(('PF\n%d %d\n-1.0\n'%(w,h)).encode())
+                field.astype('<f4').tofile(stream)
+            args=['--alb',str(path),'--clean_aux']
+        subprocess.run([oidn,*args,'--ldr',str(start),'--srgb','--threads','6','--affinity','0','-o',str(end)],check=True,stdout=subprocess.DEVNULL)
         with end.open('rb') as stream:
             for _ in range(3):stream.readline()
             out=np.fromfile(stream,'<f4').reshape(h,w,3)

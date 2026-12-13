@@ -7,6 +7,7 @@ pub struct Vertex {
     pub blush: f32,
 }
 pub struct Surface {
+    patches: Vec<crate::strain::Patch>,
     pub rest: Vec<Vertex>,
     pub faces: Vec<[u32; 4]>,
 }
@@ -20,7 +21,7 @@ impl Default for Surface {
             .map(|b| u32::from_le_bytes(*b));
         let n = words.next().unwrap();
         let k = words.next().unwrap();
-        let rest = (0..n)
+        let rest: Vec<Vertex> = (0..n)
             .map(|_| {
                 let mut f = || f32::from_bits(words.next().unwrap());
                 Vertex {
@@ -31,15 +32,23 @@ impl Default for Surface {
                 }
             })
             .collect();
-        let faces = (0..k)
+        let faces: Vec<[u32; 4]> = (0..k)
             .map(|_| std::array::from_fn(|_| words.next().unwrap()))
             .collect();
         assert_eq!(words.next(), None);
-        Self { rest, faces }
+        let patches = crate::strain::patches(&rest, &faces);
+        Self {
+            rest,
+            faces,
+            patches,
+        }
     }
 }
 impl Surface {
     pub fn deform(&self, s: &Skeleton) -> Vec<V> {
-        self.rest.iter().map(|v| s.map(v.p, &v.weights)).collect()
+        let mut points: Vec<V> = self.rest.iter().map(|v| s.map(v.p, &v.weights)).collect();
+        crate::strain::relax(&self.patches, &mut points, &self.rest, s);
+        crate::strain::limit(&self.faces, &self.rest, &mut points, s.body.size());
+        points
     }
 }
