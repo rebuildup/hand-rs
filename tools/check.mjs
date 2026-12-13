@@ -55,3 +55,40 @@ for(const [mode,name,step,nFrames] of [[1,'turn',24,187],[3,'gestures',100,121],
  console.log(name,'fine error (mm)',max);
  assert(max<.001);
 }
+if(process.argv[3]){
+ const stem=process.argv[3], len=e.fine_count()*6;
+ const native=new Float32Array(readFileSync(stem+'.fine').buffer);
+ const trace=readFileSync(stem+'-trace.csv','utf8').trim().split('\n').slice(1);
+ const keys=readFileSync(stem+'-keys.csv','utf8').trim().split('\n').map(row=>row.split(',').map(Number));
+ assert.equal(e.typing_frame(e.typing_ticks()+1,1),0);
+ assert.equal(e.typing_ticks(),(trace.length-1)*60);
+ assert.equal(native.length,trace.length*len);
+ let err=0, text='';
+ for(const [i,row] of trace.entries()){
+   const [time,entered,side,digit,key,depth,force]=row.split(',').map(Number);
+   const ptr=e.typing_frame(i*60,1);
+   const a=new Float32Array(e.memory.buffer,ptr,len+6+keys.length*5+entered);
+   for(let j=0;j<len;j++)err=Math.max(err,Math.abs(a[j]-native[i*len+j]));
+   assert.deepEqual(Array.from(a.slice(len,len+4)),[entered,side,digit,key]);
+   assert(Math.abs(a[len+4]-force)<.001);
+   assert.equal(a[len+5],keys.length);
+   for(let k=0;k<keys.length;k++){
+     const off=len+6+k*5;
+     assert.deepEqual(Array.from(a.slice(off,off+4)),keys[k]);
+     assert(Math.abs(a[off+4]-(key===k?depth:0))<.001);
+   }
+   if(entered>text.length)text+=String.fromCharCode(keys[key][0]);
+   assert.equal(String.fromCharCode(...a.slice(len+6+keys.length*5)),text);
+ }
+ console.log('paired hands',{frames:trace.length,err,text});
+ for(let i=0;i<text.length;i++){
+   const tick=e.typing_strike(i);
+   const ptr=e.typing_frame(tick,1);
+   const stats=new Float32Array(e.memory.buffer,ptr+len*4,6);
+   assert.equal(stats[0],i+1);
+   assert(stats[4]>.28);
+   assert.equal(keys[stats[3]][0],text.charCodeAt(i));
+ }
+ assert(e.typing_strike(text.length)>e.typing_ticks());
+ assert(err<.001);
+}

@@ -25,3 +25,4 @@ pub mod folds;
 pub mod gestures;
 pub mod live;
 pub mod thumb;
+pub mod typing;

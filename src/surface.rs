@@ -54,6 +54,27 @@ impl Surface {
         crate::strain::relax(&self.patches, &mut points, &self.rest, s);
         crate::anatomy::landmarks(s, &self.rest, &mut points);
         crate::strain::limit(&self.faces, &self.rest, &mut points, s.body.size());
+        if s.grasp > 0. {
+            // Redistribute compressed tissue around the palmar webs.
+            let mut sum = vec![(V::ZERO, 0.); points.len()];
+            for _ in 0..6 {
+                sum.fill((V::ZERO, 0.));
+                for q in &self.faces {
+                    for j in 0..4 {
+                        let a = q[j] as usize;
+                        sum[a].0 +=
+                            points[q[(j + 1) % 4] as usize] + points[q[(j + 3) % 4] as usize];
+                        sum[a].1 += 2.;
+                    }
+                }
+                for ((v, p), (acc, n)) in self.rest.iter().zip(&mut points).zip(&sum) {
+                    let gain = crate::ease(27., 9., (v.p.y - 112.).abs())
+                        * crate::ease(47., 34., v.p.x.abs())
+                        * s.grasp;
+                    *p = p.lerp(*acc / *n, 0.62 * gain);
+                }
+            }
+        }
         points
     }
 }
