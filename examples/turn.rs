@@ -17,7 +17,7 @@ fn main() -> std::io::Result<()> {
     for i in 0..regrip::FRAMES as u64 {
         sim.seek(i * 24);
         let s = sim.skeleton();
-        let sample = &sim.path[(i as usize).saturating_sub(22).min(32)];
+        let sample = &sim.path[(i as usize).saturating_sub(22).min(throw::N)];
         let com = sim.rod.center;
         let [x, y, z] = sim.hits.map(|h| h.force.length());
         let [a, b, d] = sim.hits.map(|h| h.pressure * 0.001);

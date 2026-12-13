@@ -15,6 +15,7 @@ struct Player {
     data: Vec<f32>,
     input: Drive,
     last_tick: u32,
+    with_pen: bool,
 }
 fn settled() -> State {
     let mut s = State::default();
@@ -38,6 +39,7 @@ impl Default for Player {
             data: Vec::new(),
             input: Drive::default(),
             last_tick: 0,
+            with_pen: false,
         }
     }
 }
@@ -108,6 +110,7 @@ pub extern "C" fn frame(mode: u32, tick: u32) -> *const f32 {
     P.with(|p| {
         let p = &mut *p.borrow_mut();
         p.last_tick = tick;
+        p.with_pen = mode == 1;
         let points = if mode == 3 {
             p.skin.deform(&gestures::pose(tick as f64 / 2400.))
         } else if mode == 1 {
@@ -216,6 +219,15 @@ pub extern "C" fn fine_frame(strength: f64) -> *const f32 {
             .map(|a| V::new(a[0] as f64, a[1] as f64, a[2] as f64))
             .collect();
         p.detailed = p.fine.deform(&cage, strength, p.body.size());
+        if p.with_pen {
+            contact::fit(
+                &p.fine.faces,
+                &mut p.detailed,
+                p.trial.barrel(),
+                p.trial.rod.axis,
+                &p.trial.hits,
+            );
+        }
         p.detailed.as_ptr().cast()
     })
 }

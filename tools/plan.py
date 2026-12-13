@@ -5,8 +5,8 @@ os.environ['OMP_NUM_THREADS']='1'
 import casadi as ca,numpy as np
 from math import pi
 import sys
-N=32
-lift=7; land=N-7
+N=43
+lift=9; land=N-9
 g=ca.DM([0,0,-.0981])
 I=18.6
 o=ca.Opti()
@@ -35,7 +35,7 @@ for i in range(N+1):
     c=variable(3,[-1.55+3.1*r,1.1*ca.cos(th),1.03])
     v=variable(3,[0,0,0])
     a=variable(1,th);b=variable(1,0)
-    w=variable(1,.23);l=variable(1,0)
+    w=variable(1,.17);l=variable(1,0)
     states.append((c,v,a,b,w,l))
     if i in (0,N):
         equals(v,ca.DM.zeros(3));equals(a,0 if i==0 else 2*pi);equals(b,0)

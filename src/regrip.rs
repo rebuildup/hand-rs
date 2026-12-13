@@ -1,16 +1,16 @@
 //! Constrained motion outside the dynamic throw. Distances are measured from
 //! the thumb along the shaft, so moving the grip is independent of rod spin.
 use crate::{ease, throw::Touch, trick::Trial, Pen, Q, V};
-pub const FRAMES: usize = 176;
+pub const FRAMES: usize = 187;
 
 fn hump(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
     ease(a, b, t) * (1. - ease(c, d, t))
 }
 pub(crate) fn roll(t: f64) -> f64 {
     -0.345 * (1. - ease(-22., -5., t)) + 0.355 * hump(t, -19., -6., -5., 0.)
-        - 0.435 * hump(t, 32., 62., 75., 108.)
-        - 0.345 * ease(88., 132., t)
-        + 0.041 * hump(t, 118., 128., 129., 150.)
+        - 0.435 * hump(t, 43., 73., 86., 119.)
+        - 0.345 * ease(99., 143., t)
+        + 0.041 * hump(t, 129., 139., 140., 161.)
 }
 struct Grip {
     axis: V,
@@ -22,8 +22,8 @@ impl Trial {
     fn hold(&self, t: f64) -> Grip {
         let first = self.path[0].touch;
         let final_grip = self.path.last().unwrap().touch;
-        let caught = t >= 32.;
-        let phase = if caught { t - 32. } else { 0. };
+        let caught = t >= 43.;
+        let phase = if caught { t - 43. } else { 0. };
         let lift = hump(phase, 0., 41., 45., 79.);
         let tip = hump(phase, 1., 30., 37., 70.);
         let follow = hump(phase, 27., 53., 54., 86.);

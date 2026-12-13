@@ -4,7 +4,7 @@ use crate::{
     pen::{Contact, Rod},
     V,
 };
-pub const N: usize = 32;
+pub const N: usize = 43;
 pub const START: usize = 22;
 pub const TICKS: usize = 24;
 pub const ORIGIN: V = V::new(34., 98., 57.);

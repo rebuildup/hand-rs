@@ -20,5 +20,6 @@ pub mod regrip;
 pub mod throw;
 pub mod trick;
 pub use throw::Pen;
+pub mod contact;
 pub mod folds;
 pub mod gestures;

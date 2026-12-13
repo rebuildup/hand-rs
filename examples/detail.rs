@@ -29,8 +29,21 @@ fn main() -> std::io::Result<()> {
         })
         .collect();
     assert!(cage.len().is_multiple_of(skin.rest.len()));
-    for frame in cage.chunks_exact(skin.rest.len()) {
-        for p in detail.deform(frame, 1., 1.) {
+    let pen = std::path::Path::new(&format!("{path}.csv")).exists();
+    let mut sim = hand_motion::trick::Trial::new(hand_motion::Pen::default());
+    for (i, frame) in cage.chunks_exact(skin.rest.len()).enumerate() {
+        let mut points = detail.deform(frame, 1., 1.);
+        if pen {
+            sim.seek(i as u64 * 24);
+            hand_motion::contact::fit(
+                &detail.faces,
+                &mut points,
+                sim.barrel(),
+                sim.rod.axis,
+                &sim.hits,
+            );
+        }
+        for p in points {
             for k in p {
                 mesh.write_all(&k.to_le_bytes())?;
             }

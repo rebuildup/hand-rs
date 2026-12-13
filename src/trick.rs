@@ -170,26 +170,31 @@ impl Trial {
             return frame.touch[d].pad(frame.pose.rod(Pen::default()), d);
         }
         let (leave, land, away) = if d == 1 {
-            (1., 25., V::new(21., 59., -22.))
+            (1., 34., V::new(17., 53., -16.))
         } else {
-            (6., 30., V::new(-24., 31., -16.))
+            (8., 41., V::new(-21., 35., -15.))
         };
         let from = self.goal(leave, d);
         let to = self.goal(land, d);
-        let open = ease(leave, leave + 5., t);
-        let close = ease(land - 5., land, t);
+        let open = ease(leave, leave + 8., t);
+        let close = ease(land - 7., land, t);
         let clearance = if d == 2 {
-            -V::X * 8.6 * ease(6., 7., t) * (1. - ease(8., 12., t))
-                + V::Y * 7.4 * ease(25., 28., t) * (1. - ease(28., 30., t))
+            -V::X * 5.5 * ease(8., 9., t) * (1. - ease(10., 16., t))
+                + V::Y * 7.4 * ease(35., 39., t) * (1. - ease(39., 41., t))
         } else {
             V::ZERO
         };
+        let sweep = if d == 1 {
+            V::new(6., 5., -9.) * ease(6., 21., t) - V::new(3., 6., -1.) * ease(20., 32., t)
+        } else {
+            V::new(-1., -3., -1.) * ease(11., 24., t) + V::new(1., 3., 1.) * ease(24., 38., t)
+        };
         clearance
-            + from.lerp(ORIGIN + away, open).lerp(to, close)
+            + from.lerp(ORIGIN + away + sweep, open).lerp(to, close)
             + V::Y
                 * (if d == 1 { 7. } else { 2. })
                 * ease(leave, leave + 2., t)
-                * (1. - ease(leave + 2., leave + 5., t))
+                * (1. - ease(leave + 2., leave + 8., t))
     }
     pub fn seek(&mut self, tick: u64) {
         self.tick = tick;
@@ -219,8 +224,8 @@ impl Trial {
     }
     pub fn skeleton(&self) -> Skeleton {
         let time = self.tick as f64 / TICKS as f64 - START as f64;
-        let release = ease(-15., 2., time) * (1. - ease(19., 30., time));
-        let walk = ease(32., 51., time) * (1. - ease(92., 117., time));
+        let release = ease(-15., 2., time) * (1. - ease(26., 41., time));
+        let walk = ease(43., 62., time) * (1. - ease(103., 128., time));
         let mut pose = State::default();
         if self.drop_at.is_none() {
             pose.active.roll = crate::regrip::roll(time) / 1.32;
@@ -229,14 +234,14 @@ impl Trial {
         pose.active.spread = -0.55;
         pose.angles[2] = [0.67, 0.63, 0.29];
         pose.angles[3] = [
-            0.45 - 0.23 * release - 0.22 * walk,
-            1.44 - 0.08 * release,
-            0.89,
+            0.74 - 0.52 * release - 0.44 * walk,
+            1.48 - 0.12 * release,
+            0.96,
         ];
         pose.angles[4] = [
-            0.18 - 0.13 * release - 0.09 * walk,
-            1.46 - 0.12 * release,
-            0.88,
+            0.21 - 0.20 * release - 0.09 * walk,
+            1.50 - 0.13 * release,
+            0.95,
         ];
         let mut rig = Skeleton::new(Body::default(), &pose);
         for (d, &pad) in self.pads.iter().enumerate() {
