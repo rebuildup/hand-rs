@@ -7,6 +7,7 @@ pub const TEXT: &str = "hello world; fast keys";
 pub const DURATION: f64 = 5.0;
 pub const PITCH: f64 = 19.;
 pub const TRAVEL: f64 = 3.6;
+pub const REST_HEIGHT: f64 = 13.45;
 #[derive(Clone, Copy, Debug)]
 pub struct Key {
     pub code: u8,
@@ -108,21 +109,21 @@ impl Placed {
     pub fn world(&self, p: V) -> V {
         self.root + self.turn * self.reflect(p)
     }
-    fn local(&self, p: V) -> V {
+    pub(crate) fn local(&self, p: V) -> V {
         self.reflect(self.turn.inverse() * (p - self.root))
     }
 }
 // Hold flexion in the anatomical plane and steer the whole chain at the MCP.
-fn place(rig: &mut Skeleton, d: usize, goal: V) {
+pub(crate) fn place(rig: &mut Skeleton, d: usize, goal: V, distal: f64) {
     let r = REST[d].map(V::from_array);
     let f = &mut rig.fingers[d];
     let v = goal - f.joint[0];
     let chain = |a: f64| {
         let p = Q::from_axis_angle(hinge(d, 1), a);
-        let q = p * Q::from_axis_angle(hinge(d, 2), 0.50 * a);
+        let q = p * Q::from_axis_angle(hinge(d, 2), distal * a);
         (r[1] - r[0] + p * (r[2] - r[1]) + q * (r[3] - r[2]), p, q)
     };
-    let (mut lo, mut hi) = (0., 1.44);
+    let (mut lo, mut hi) = (0., 1.64);
     for _ in 0..24 {
         let m = (lo + hi) * 0.5;
         if chain(m).0.length() > v.length() {
@@ -152,13 +153,14 @@ impl Stroke {
         let mut active = None;
         let hands = std::array::from_fn(|side| {
             let sign = if side == 0 { -1. } else { 1. };
-            let mut drift = V::new(
-                1.7 * (time * 4.3 + sign).sin(),
-                1.3 * (time * 5.2 - sign).cos(),
-                0.7 * (time * 5. + sign).sin(),
+            let drift = V::new(
+                0.52 * (time * 2.3 + sign).sin(),
+                0.36 * (time * 2.2 - sign).cos(),
+                0.06 * (time * 3. + sign).sin(),
             );
             let mut aim = [V::ZERO; 5];
             let mut reach = [0.; 5];
+            let mut weight = [0.; 5];
             let mut press = [0.; 5];
             let mut down = [0.; 5];
             for &s in sequence.iter().filter(|s| s.side == side) {
@@ -171,36 +173,37 @@ impl Stroke {
                 if t.abs() < 0.075 {
                     active = Some(s);
                 }
-                let shift = ease(-0.23, -0.045, t) * (1. - ease(0.045, 0.25, t));
-                if d != 0 {
-                    drift += shift
-                        * V::new(
-                            (k.center.x - sign * (9.5 + 19. * d as f64)) * 0.54,
-                            k.center.y * 0.75 + if d == 4 { 5. } else { 0. },
-                            -1.8,
-                        );
-                }
-                if prep > reach[d] {
-                    reach[d] = prep;
-                    aim[d] = k.center;
-                    press[d] = touch;
-                    down[d] = depth;
+                // Consecutive notes by the same finger can overlap during transit.
+                // Blend destinations continuously and keep an engaged pad on its key.
+                let blend = prep * prep;
+                weight[d] += blend;
+                aim[d] += k.center * blend;
+                reach[d] += prep * (1. - reach[d]);
+                press[d] += touch * (1. - press[d]);
+                down[d] += depth;
+            }
+            for (v, sum) in aim.iter_mut().zip(weight) {
+                if sum > 0. {
+                    *v /= sum;
                 }
             }
             let mut state = State::default();
+            state.angles[1..].fill([0.08, 0.72, 0.38]);
             state.active.opposition = 0.23 + 0.072 * press[0];
             state.active.spread = -0.36;
+            // A small change of metacarpal arch accompanies ulnar flexion.
+            state.angles[4][0] += 0.055 * press[4] + 0.022 * press[3];
             state.angles[0] = [0.13, 0.23, 0.13];
-            state.angles[1..].fill([0.08, 0.72, 0.38]);
+
             let mut hand = Placed {
                 rig: Skeleton::new(Body::default(), &state),
                 side,
-                root: V::new(90. * sign, -139., 56.) + drift,
-                turn: Q::from_rotation_z(sign * 0.175),
+                root: V::new(80. * sign, -132., 53.) + drift,
+                turn: Q::from_rotation_z(sign * 0.208),
             };
             let thumb = &mut hand.rig.fingers[0];
-            let q = Q::from_rotation_z(0.132 * reach[0] + 0.045)
-                * Q::from_rotation_x(-0.025 + 0.062 * down[0] / TRAVEL + 0.012 * drift.z);
+            let q = Q::from_rotation_z(0.205 - 0.028 * reach[0])
+                * Q::from_rotation_x(-0.064 + 0.062 * down[0] / TRAVEL + 0.012 * drift.z);
             for j in 0..3 {
                 thumb.rot[j] = q * thumb.rot[j];
                 thumb.joint[j + 1] = thumb.joint[0] + q * (thumb.joint[j + 1] - thumb.joint[0]);
@@ -209,18 +212,20 @@ impl Stroke {
                 let prep = reach[d];
                 let hit = press[d];
                 let neighbor = press[d - 1] + press.get(d + 1).copied().unwrap_or_default();
+                let follow = |j: usize| (aim[j].y * 0.23 - 1.5 * press[j]) * reach[j];
+                let sy = follow(d - 1) + if d < 4 { follow(d + 1) } else { 0. };
                 let home = V::new(
                     sign * [0., 29., 49., 70., 92.][d],
-                    [0., -1., 4., 0., -10.][d],
+                    [0., -1., 4., 0., -10.][d] + sy,
                     0.,
                 ) + drift * 0.68;
                 let mut target = home.lerp(aim[d] - V::Y * if d == 1 { 2. } else { 0. }, prep);
-                target.z = [0., 16., 17., 16., 15.][d] + 0.45 * drift.z + 3.5 * (prep - hit)
+                target.z = [0., 16., 17., 16., 15.][d] + 0.45 * drift.z + 2.8 * (prep - hit)
                     - 1.6 * neighbor;
-                let radius = [0., 5.2, 7.05, 7.15, 3.6][d];
+                let radius = [0., 5.62, 7.05, 7.15, 3.6][d];
                 target.z = target.z * (1. - hit) + (radius - 0.26) * hit - 1.075 * down[d];
                 let goal = hand.local(target);
-                place(&mut hand.rig, d, goal);
+                place(&mut hand.rig, d, goal, 0.55 + 0.08 * prep - 0.16 * hit);
             }
             hand
         });
@@ -239,11 +244,15 @@ impl Stroke {
         fine: &FineSkin,
         strength: f64,
     ) -> Vec<[f32; 3]> {
-        let h = &self.hands[side];
-        let cage = skin.deform(&h.rig);
-        let mut pts = fine.pose(&cage, strength, 1., h.rig.opposition);
+        self.hands[side].mesh(skin, fine, strength)
+    }
+}
+impl Placed {
+    pub(crate) fn mesh(&self, skin: &Surface, fine: &FineSkin, strength: f64) -> Vec<[f32; 3]> {
+        let cage = skin.deform(&self.rig);
+        let mut pts = fine.pose(&cage, strength, 1., self.rig.opposition);
         for p in &mut pts {
-            *p = h
+            *p = self
                 .world(V::from_array(p.map(f64::from)))
                 .as_vec3()
                 .to_array();
@@ -284,6 +293,15 @@ impl Pair {
             if time < hit.time && k.depth >= 1.7 {
                 pose.entered += 1;
             }
+        }
+        // A desk rest supports the heel of each hand, with a tapered edge.
+        for p in meshes
+            .iter_mut()
+            .flatten()
+            .filter(|p| p[1] < -94. && p[2] < 15.)
+        {
+            let lift = ease(-94., -100., p[1] as f64) * ease(-180., -170., p[1] as f64);
+            p[2] += ((REST_HEIGHT + 0.03 - p[2] as f64).max(0.) * lift) as f32;
         }
         // Include a narrow rim around each cap for triangles crossing its edge.
         for p in meshes.iter_mut().flatten().filter(|p| p[2] < 0.05) {

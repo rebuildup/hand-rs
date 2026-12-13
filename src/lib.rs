@@ -24,5 +24,6 @@ pub mod contact;
 pub mod folds;
 pub mod gestures;
 pub mod live;
+pub mod studies;
 pub mod thumb;
 pub mod typing;

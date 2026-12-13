@@ -44,13 +44,13 @@ vec3 n=normalize(normal);
 if(!gl_FrontFacing && value<.5)n=-n;
 float lit=0.;
 vec2 v=vec2(.00031,0.);
-for(int i=0;i<32;i++){
- vec2 xy=shadow.xy+v*(1.+float(i)*.92);
+for(int i=0;i<16;i++){
+ vec2 xy=shadow.xy+v*(1.+float(i)*1.8);
  float z=texture(depth,xy).r;
  lit+=smoothstep(-.0018,.002,z-shadow.z+.002);
  v=mat2(-.7374,.6755,-.6755,-.7374)*v;
 }
-lit/=32.;
+lit/=16.;
 vec3 base=vec3(.70,.67,.60);
 if(value>.5){
  base=value>3.5?vec3(.041,.046,.054):value>2.5?vec3(.075,.085,.099):value>1.5?vec3(.92,.265,.07):vec3(.195,.216,.24);
@@ -95,6 +95,7 @@ def cap(x,y,w,h,z0,z1,kind,j=-1):
     for k in range(1,23):tri.extend([start+72,start+72+k,start+73+k])
     if j>=0:indices.append(slice(start,len(vertices)))
 cap(0,0,1100,1000,-24,-20,4)
+cap(8,-137.5,324,69,-19.95,13.45,3)
 cap(17,0,301,106,-19.95,-7.,3)
 for j,(code,x,y,w) in enumerate(keys):
     cap(x,y,w,17,-9.,0.,1,j)
@@ -125,8 +126,8 @@ def frame(i):
         for k in range(3):buffer[:,3+k]=sum(np.bincount(ix,n[:,k],minlength=len(p)) for ix in faces.T)
         if buf is parts[0][0]:buffer[:,3:6]*=-1
         buf.write(buffer.tobytes())
-    angle=-.19+.08*t/5
-    tilt=.69-.3*t/5
+    angle=-.11
+    tilt=.5
     right=np.array([math.cos(angle),math.sin(angle),0.])
     up=np.array([-math.sin(angle)*math.cos(tilt),math.cos(angle)*math.cos(tilt),math.sin(tilt)])
     matrix=np.stack((right,up,np.cross(right,up)))
