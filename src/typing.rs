@@ -103,6 +103,10 @@ pub struct Placed {
     pub side: usize,
 }
 impl Placed {
+    /// Joints and terminal pad centers in world millimetres, thumb first.
+    pub fn joint_positions(&self) -> [[V; 4]; 5] {
+        self.rig.fingers.map(|f| f.joint.map(|p| self.world(p)))
+    }
     fn reflect(&self, p: V) -> V {
         V::new(if self.side == 0 { p.x } else { -p.x }, p.y, -p.z)
     }

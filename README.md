@@ -1,8 +1,30 @@
 # hand-rs
 
-Rust クレート名は既存の `hand-motion` を継続。0.9.0 開発版。
+肘付近から指先までを扱う Rust ライブラリ `hand-motion`。0.10.0 開発版。自分で指定した姿勢や11種類の動きから、指の関節、皮膚の頂点、法線、三角形を取得できる。時刻、描画、カメラ、出力形式は呼び出し側で決める。
 
-肘付近から指先までを動かす Rust ライブラリと WASM 試作。出力したメッシュを Blender で撮影できる。下記のビルドで生成するオフラインデモは **dist/hand-motion.html**。WebGL 2 と WebAssembly が使えるブラウザで開く。
+## 組み込む
+
+```toml
+[dependencies]
+hand-motion = { git = "https://github.com/rebuildup/hand-rs", branch = "release-0-10-0" }
+```
+
+```rust
+use hand_motion::render::{Clip, Model, Side};
+
+let model = Model::default(); // 初期化は一度
+let frame = model.sample(Clip::Typing, 0.57).unwrap();
+let hand = frame.hand(Side::Left).unwrap();
+let tip_mm = hand.joints[1][3]; // 人差し指の指腹中心
+let vertices = hand.vertex_bytes();
+let indices = hand.index_bytes();
+```
+
+- [Rust APIとデータの仕様](docs/rendering.md) · [自作の指令から指先の軌跡をSVGに出す](examples/paths.rs)
+- [GLSL](shaders/hand.frag) · [WGSL](shaders/hand.wgsl) · [同じ頂点から立体、等高線、点群を描く](tools/showcase.py)
+- [C ABI](include/hand_motion.h) · [Python](tools/hand_native.py) · [静止姿勢とアニメーションのGLB出力](tools/export_glb.py)
+
+WASM はブラウザ用の選択肢。下記のビルドで生成するオフラインデモは **dist/hand-motion.html**。WebGL 2 と WebAssembly が使えるブラウザで開く。
 
 [運指と7つの演技](docs/dexterity.md) ・ [握りと両手の打鍵](docs/two-hands.md) ・ [実写の観察と時刻対応](docs/reference-v5.md) ・ [指先からの順動力学と検証結果](docs/drive.md) ・ [0.6の検証記録](results/verification.md)
 

@@ -29,6 +29,15 @@ fn pulse(t: f64, start: f64, end: f64, r: f64) -> f64 {
 }
 impl Scene {
     pub fn sample(id: usize, t: f64, skin: &Surface, fine: &FineSkin, w: f64) -> Self {
+        Self::with_joints(id, t, skin, fine, w).0
+    }
+    pub(crate) fn with_joints(
+        id: usize,
+        t: f64,
+        skin: &Surface,
+        fine: &FineSkin,
+        w: f64,
+    ) -> (Self, [[V; 4]; 5]) {
         let mut scene = Scene {
             camera: [0., -38., 26., 255., -0.18, 0.55],
             hand: Vec::new(),
@@ -36,7 +45,7 @@ impl Scene {
             contact: [0.; 5],
             tips: [V::ZERO; 5],
         };
-        match id {
+        let joints = match id {
             0 => scene.write(t, skin, fine, w),
             1..=4 => {
                 let mut m = Playing::default();
@@ -46,12 +55,12 @@ impl Scene {
                     3 => scene.pads(t, &mut m),
                     _ => scene.mix(t, &mut m),
                 }
-                scene.solve(m, skin, fine, w);
+                scene.solve(m, skin, fine, w)
             }
             5 => scene.wave(t, skin, fine, w),
             _ => panic!("unknown study"),
-        }
-        scene
+        };
+        (scene, joints)
     }
     pub fn encode(&self, out: &mut Vec<f32>) {
         out.clear();
@@ -90,7 +99,7 @@ impl Default for Playing {
     }
 }
 impl Scene {
-    fn solve(&mut self, m: Playing, skin: &Surface, fine: &FineSkin, w: f64) {
+    fn solve(&mut self, m: Playing, skin: &Surface, fine: &FineSkin, w: f64) -> [[V; 4]; 5] {
         let mut state = State::default();
         state.active.opposition = 0.24 + 0.04 * m.touch[1];
         state.active.spread = -0.26;
@@ -155,6 +164,7 @@ impl Scene {
                 .map_or(m.resting_level, |k| k.z);
             p[2] = p[2].max(floor as f32 + 0.045);
         }
+        h.joint_positions()
     }
     pub fn low(&self, i: usize) -> f64 {
         self.hand
@@ -372,7 +382,7 @@ impl Scene {
             }
         }
     }
-    fn wave(&mut self, t: f64, skin: &Surface, fine: &FineSkin, w: f64) {
+    fn wave(&mut self, t: f64, skin: &Surface, fine: &FineSkin, w: f64) -> [[V; 4]; 5] {
         self.camera = [0., 96., 21., 331., -0.13, 0.33];
         let mut s = State::default();
         s.active.spread = 0.35;
@@ -393,5 +403,6 @@ impl Scene {
         rig.grasp = 0.66 * pulse(t, 0.75, 3., 0.59);
         self.hand = fine.pose(&skin.deform(&rig), w, 1., rig.opposition);
         self.tips = rig.fingers.map(|f| f.joint[3]);
+        rig.fingers.map(|f| f.joint)
     }
 }
