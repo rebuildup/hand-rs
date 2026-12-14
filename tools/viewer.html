@@ -1,0 +1,780 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Blender Studio and contributors • Human Base Meshes 1.4.1 • CC0.
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+-->
+<title>hand-rs · Motion viewer</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f2efe9;--muted:#aab0b7;--warm:#ffa677;--line:#34373b}
+body{margin:0;background:#111317;color:var(--ink);font:14px/1.55 system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 302px;height:100dvh}
+main{min-width:0;min-height:0;display:grid;grid-template-rows:auto 1fr auto}
+aside{min-width:0;overflow:auto;padding:22px;background:#1b1d21;border-left:1px solid var(--line);scrollbar-width:thin}
+header,footer,nav,#timeline,#views,#stops{display:flex;align-items:center;gap:8px}
+header,footer{padding:15px 20px;justify-content:space-between}
+.brand{font-size:22px;letter-spacing:-.055em;font-weight:650}
+.brand em{color:var(--warm);font-style:normal}
+button,select{border:0;border-radius:5px;background:#303339;color:inherit;font:inherit;padding:8px 11px;cursor:pointer}
+select{max-width:100%;width:100%;font-size:13px}
+button:hover,select:hover{background:#40454d}button:focus-visible,select:focus-visible{outline:2px solid var(--warm)}
+button[aria-pressed=true],#play{background:var(--warm);color:#201913}
+button:disabled,select:disabled{opacity:.48;cursor:default}
+nav{gap:3px}
+nav button{background:transparent;font-size:13px;padding:6px 11px}
+#stage{isolation:isolate;min-height:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 47% 39%,#37404a,#161b22 78%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#tags{position:absolute;inset:0;pointer-events:none}
+#tags span{position:absolute;box-shadow:0 0 0 2px #101216;overflow:hidden}
+#tags i{position:absolute;top:10px;left:10px;background:#0e1115d9;color:#eee;padding:3px 7px;font:12px system-ui;border-radius:2px}
+#tags b{color:var(--warm);font:12px monospace;margin-right:7px}
+footer{flex-direction:column;align-items:stretch}
+#timeline{gap:12px}
+#timeline label{display:flex;white-space:nowrap;gap:5px;font-size:12px}
+#play{min-width:62px}
+#seek{flex:1;min-width:30px}
+time,output,#readout{font:12px/1.65 ui-monospace,monospace}
+time{white-space:nowrap;color:var(--ink)}
+#quick{flex-wrap:wrap;gap:4px}
+#quick button,#views button,#stops button{padding:5px 8px;font-size:12px}
+#quick button{color:#ccc;background:transparent}
+#quick button[aria-pressed=true]{color:var(--warm);background:#372b26}
+#quick button:hover{background:#32343a}
+#views,#stops{flex-wrap:wrap;gap:5px}
+#views{margin-top:8px}
+#stops:not(:empty){margin:12px 0}
+#stops button{background:#42312a;color:#ffbf99}
+#readout{white-space:pre-wrap;overflow-wrap:anywhere;color:#e0e4e7}
+#readout:not(:empty){border-top:1px solid var(--line);padding:11px 0 0;margin:12px 0}
+small{display:block;color:var(--muted);font-size:12px}
+aside>small,#selector small{font-size:11px;letter-spacing:.12em;font-weight:600;margin:19px 0 7px}
+aside>small:first-child{margin-top:0}
+#about{color:#ced2d6;font-size:13px;line-height:1.7;margin:10px 0}
+#controls{margin:15px 0 17px;border:none;padding:0;min-width:0}
+label{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;gap:3px}
+#controls label+label,#propToggle label{margin-top:10px}
+input{accent-color:var(--warm);cursor:pointer;margin:0}
+input[type=range]{width:100%;grid-column:1/-1}
+details{margin-top:16px}summary{cursor:pointer;color:var(--warm)}
+b{font-weight:500}output{color:var(--warm)}
+#credit{font-size:11px;color:var(--muted);margin:18px 0 0}a{color:inherit}
+#save{margin-left:7px}#save,#again{font-size:13px}
+@media(max-width:1000px){body{grid-template-columns:minmax(0,1fr) 268px}aside{padding:14px}header,footer{padding:12px}nav button{padding:6px 8px}}
+@media(max-width:760px){body{display:block}main{height:77dvh;min-height:530px}aside{border:0;padding:16px 18px}header,footer{padding:9px 12px}.brand{font-size:18px}nav button{font-size:12px;padding:6px}#timeline{gap:7px}#play{min-width:46px;font-size:12px;padding:7px}#tags i{font-size:10px;left:5px;top:5px}footer small{font-size:10px}#quick button{padding:4px 6px}}
+@media(max-height:520px) and (min-width:761px){header,footer{padding:6px 12px}footer small{display:none}}
+</style>
+<main>
+<header><div class="brand">hand<em>-rs</em></div>
+<nav id="layout" aria-label="画面構成">
+<button data-layout="one">1画面</button><button data-layout="views" aria-pressed="true">3視点</button><button data-layout="layers">表示比較</button>
+</nav></header>
+<div id="stage"><canvas aria-label="手と前腕の3Dプレビュー"></canvas><div id="tags"></div></div>
+<footer>
+<div id="timeline"><button id="play">停止</button><input aria-label="時刻" type="range" value="0" id="seek" min="0" step="1"><time></time><label><input type="checkbox" id="loop" checked>反復</label></div>
+<nav id="quick" aria-label="演技の切り替え"></nav>
+<small id="hint">ドラッグで回転　ホイールで拡大　ダブルクリックで視点を戻す</small>
+</footer></main>
+<aside><small>演技</small>
+<select aria-label="演技" id="mode"><option>前腕と指の連動</option><option>旧版 · 接触力の指定</option><option>手動操作</option><option>握り・一本指・二本指</option><option>親指の対立と母指球</option><option>指で弾く · 接触から計算</option><option selected>両手でタイピング</option><option>筆記 · ペンとノート</option><option>スマホ · 拡大とスクロール</option><option>ピアノ · 分散和音と和音</option><option>ドラムパッド · 交互打ち</option><option>ミキサー · フェーダー操作</option><option>指のウェーブ · 屈伸</option></select>
+<p id="about"></p>
+<div id="stops"></div><div id="readout"></div>
+<small id="drawLabel">描画</small>
+<select aria-label="表示" id="layers"><option>皮膚</option><option>骨格と関節</option><option>骨格と筋腱</option><option>接触位置と重心</option><option>筋腱のみ</option><option>皮膚の輪郭と内部</option><option selected>無地の立体</option><option>シルエット</option><option>等高線</option></select>
+<div id="selector"><small>筋肉</small><select aria-label="筋肉の選択" id="part"><option value="-1">すべての筋群</option></select></div>
+<div id="views"><button>手の甲</button><button>掌</button><button>側面</button><button>全体</button></div>
+<div id="propToggle" hidden><label><b>道具を表示</b><input type="checkbox" style="grid-column:2" checked id="objects"></label></div>
+<fieldset id="controls"></fieldset><button id="again">初期値に戻す</button><button id="save">透過PNG</button><p id="credit">BodyParts3D © Database Center for Life Science · <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/" target="_blank" rel="noopener">CC BY-SA 2.1 JP</a><br>右上肢の形状を加工し、独自の関節モデルに適合。筋群の色分けと収縮は近似です。</p></aside>
+<script>
+(async()=>{
+const $=s=>document.querySelector(s), canvas=$('canvas'), g=canvas.getContext('webgl2',{antialias:true});
+if(!g)throw Error('WebGL 2 が必要です。');
+const e=(await WebAssembly.instantiate(Uint8Array.from(atob('WASM_HERE'),c=>c.charCodeAt(0)))).instance.exports;
+const n=e.count(),k=e.quads(), ptr=e.faces(), quads=new Uint32Array(e.memory.buffer,ptr,k*4).slice();
+const prog=g.createProgram();
+function shader(type,src){const s=g.createShader(type);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(prog,s)}
+shader(g.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 v;
+layout(location=1) in vec3 normal;
+layout(location=2) in float pigment;
+layout(location=3) in vec4 material;
+out vec4 ref;
+uniform vec4 lens;uniform float tilt;
+flat out highp int tint;out vec3 viewPoint;uniform vec3 center;uniform int paired;out vec3 world;
+out vec3 N;out float m;
+vec3 rotate(vec3 p){
+float c=cos(lens.x),s=sin(lens.x),a=cos(lens.y),b=sin(lens.y);
+if(paired==1){
+  vec3 t=vec3(c*p.x+s*p.y,-s*p.x+c*p.y,p.z);
+  return vec3(t.x,t.y*a+t.z*b,t.z*a-t.y*b);
+}
+vec3 q=vec3(p.y,-p.x,p.z);
+vec3 r=vec3(q.x*c+q.z*s,q.y,q.z*c-q.x*s);
+vec3 p1=vec3(r.x,r.y*a+r.z*b,r.z*a-r.y*b);
+
+ float ct=cos(tilt),st=sin(tilt);return vec3(ct*p1.x-st*p1.y,st*p1.x+ct*p1.y,p1.z);}
+void main(){world=v;vec3 pos=rotate(v-center);tint=int(pigment);viewPoint=pos;gl_Position=vec4(pos.xy*lens.zw,-pos.z*.001,1);N=rotate(normal);m=pigment;ref=material;}`);
+shader(g.FRAGMENT_SHADER,`#version 300 es
+precision highp float;
+in vec3 N;in float m;in vec4 ref;
+flat in highp int tint;in vec3 viewPoint;uniform int objectMode;in vec3 world;uniform sampler2D backTex,palmTex,legends;uniform int layer;
+out vec4 color;
+float nail=0.,edge=0.,moon=0.;
+void plate(vec3 origin,vec3 u,vec3 w,vec2 rad){
+ vec3 v=ref.xyz-origin;u=normalize(u);vec3 h=normalize(cross(w,u));w=normalize(cross(u,h));
+ if(dot(v,w)<2.7)return;
+ float x=abs(dot(v,h))/rad.x,y=dot(v,u)/rad.y;
+ float d=min(.94-x,min(.93-y-.38*pow(x,4.),.97+y-.47*x*x));
+ float inside=smoothstep(-.065,.065,d);
+ nail=max(nail,inside);
+ edge=max(edge,inside*smoothstep(.74,.87,y+.35*pow(x,4.)));
+ moon=max(moon,inside*(1.-smoothstep(-.92,-.54,y-.36*x*x)));
+}
+void main(){
+ if(objectMode==1){
+   vec3 normal=normalize(cross(dFdx(viewPoint),dFdy(viewPoint)));
+   vec3 base=vec3((tint>>16)&255,(tint>>8)&255,tint&255)/255.;
+   color=vec4(base*(.56+.46*max(0.,dot(normal,normalize(vec3(-.4,.6,1.))))),1.);
+   return;
+ }
+ vec3 n=normalize(N);
+ if(m>=19.){
+   vec3 base=m<20.5?vec3(.19,.21,.25):m<21.5?vec3(.43,.46,.5):vec3(1.,.53,.3);
+   float ink=texture(legends,vec2(world.x+140.,60.-world.y)*6./vec2(2048.,768.)).a;
+   if(m>20.5&&n.z>.15)base=mix(base,vec3(.99),ink);
+   color=vec4(base*(.51+.54*max(0.,dot(n,normalize(vec3(-.35,.44,1.))))),1.);
+   return;
+ }
+ if(layer==7){color=vec4(0.,0.,0.,1.);return;}
+ if(layer==8 && m<.5){
+   float h=length(ref.xyz-vec3(19.,28.,-24.))/3.5;
+   float stripe=1.-smoothstep(.025,.025+max(fwidth(h),.01),abs(fract(h)-.5));
+   float light=max(dot(n,normalize(vec3(-.68,.86,.49))),0.);
+   vec3 ink=mix(vec3(.05,.18,.24),vec3(.14,.72,.77),stripe);
+   color=vec4(sqrt(ink*(.29+.66*light+.24*max(n.z,0.))),1.);return;
+ }
+ if(layer==6){
+   if(n.z<0.)n=-n;
+   float k=max(0.,dot(n,normalize(vec3(-.7,.65,.39))));
+   float h=max(0.,dot(n,normalize(vec3(.9,.3,.27))));
+   color=vec4(vec3(sqrt((m<.5?.64:.07)*(.17+k+.37*h))),1.);return;
+ }
+ if(m>9.5&&m<12.5){
+    if(n.z<0.)n=-n;
+    float fiber=.5+.5*sin(ref.x*11.+8.*ref.z+.55*sin(ref.y*.57));
+    vec3 bone=vec3(.84,.697,.514);
+    vec3 meat=mix(vec3(.25,.027,.016),vec3(.62,.112,.068),.53+.29*fiber+.18*sin(ref.x*.65+ref.z));
+    vec3 hue=m<10.5?bone:mix(meat,vec3(.75,.735,.68)*(.88+.12*fiber),ref.w);
+    vec3 key=normalize(vec3(-.51,.84,.54));
+    float kd=max(0.,dot(n,key)*.79+.21);
+    float sheen=pow(max(0.,dot(n,normalize(key+vec3(0,0,1)))),26.);
+    vec3 value=hue*(.185+kd*vec3(1.08,1.,.92)+max(dot(n,normalize(vec3(.77,-.54,.35))),0.)*vec3(.36,.42,.53));
+    color=vec4(pow(value+sheen*.15+.078*pow(1.-min(n.z,1.),3.),vec3(.45455)),1.);return;
+ }
+ vec2 uv=(ref.xy+vec2(60.,270.))/vec2(160.,480.);
+ vec4 skin=mix(texture(backTex,uv),texture(palmTex,uv),ref.w);
+ float h=skin.a;
+ vec2 slope=vec2(dFdx(h),dFdy(h));
+ if(m<.5 && ref.y>74.){
+ PLATES_HERE
+ }
+ n=normalize(n-vec3(slope*.92*(1.-nail),0.));
+ vec3 base=mix(skin.rgb,vec3(.52,.213,.182)+vec3(.068,.094,.085)*moon,nail)+edge*vec3(.1,.19,.13);
+ if(m>.5) base=m<1.5?vec3(.018,.032,.05):vec3(.92,.14,.022);
+ if(m>12.5)base=m<13.5?vec3(.30,.87,1.):vec3(1.,.39,.13);else if(m>2.5)base=m<3.5?vec3(.91,.768,.53):m<4.5?vec3(.95,.177,.092):m<5.5?vec3(1.,.531,.188):m<6.5?vec3(.112,.625,.93):m<7.5?vec3(.6,.13,.08):m<8.5?vec3(1.,.53,.05):vec3(.18,.97,.64);
+ if(m>2.5){
+    float shade=.46+.47*max(0.,dot(normalize(N),normalize(vec3(.37,.8,.61))));
+    color=vec4(base*(m>7.5?1.:shade),1.);
+    return;
+ }
+ vec3 l=normalize(vec3(.22,.86,.35));
+ float diff=max(0.,dot(l,n)*.70+.3);
+ float rim=pow(1.-max(0.,n.z),3.);
+ float spec=pow(max(0.,dot(n,normalize(l+vec3(0,0,1)))),m<.5?mix(19.,46.,nail):60.);
+ vec3 bounce=vec3(.18,.135,.11)+vec3(.47,.42,.40)*max(0.,dot(n,normalize(vec3(-.35,-.8,.41))));
+ vec3 lit=base*(bounce+diff*vec3(1.06,1.08,1.14))+vec3(.23,.23,.25)*rim+vec3(spec*(m<.5?.08+nail*.14:.78));
+ if(m<.5&&layer!=0)lit=vec3(.022,.037,.057)+lit*(layer==3?.32:.078);
+ color=vec4(pow(lit,vec3(.4545)),1.);}`);
+g.linkProgram(prog);if(!g.getProgramParameter(prog,g.LINK_STATUS))throw Error(g.getProgramInfoLog(prog));g.useProgram(prog);g.enable(g.DEPTH_TEST);
+async function textureSlot(i,name,data){
+ const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+ g.activeTexture(g.TEXTURE0+i);
+ g.bindTexture(g.TEXTURE_2D,g.createTexture());
+ g.pixelStorei(g.UNPACK_COLORSPACE_CONVERSION_WEBGL,g.NONE);
+ g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,img);
+ for(let k of [g.TEXTURE_WRAP_S,g.TEXTURE_WRAP_T])g.texParameteri(g.TEXTURE_2D,k,g.CLAMP_TO_EDGE);
+ g.generateMipmap(g.TEXTURE_2D);
+ g.uniform1i(g.getUniformLocation(prog,name),i);
+}
+await textureSlot(0,'backTex','BACK_HERE');await textureSlot(1,'palmTex','PALM_HERE');
+const count=e.fine_count(),indices=[];
+function quad(a,b,c,d){indices.push(a,b,c,c,d,a)}
+const faces=new Uint32Array(e.memory.buffer,e.fine_faces(),k*16*4);
+for(let i=0;i<faces.length;i+=4)quad(faces[i],faces[i+1],faces[i+2],faces[i+3]);
+const skinIndices=indices.length;
+const stride=48,limit=count+stride*10,xyz=new Float32Array((limit+30000)*3),norms=new Float32Array(xyz.length),colors=new Float32Array(xyz.length/3);
+const bind=new Float32Array(colors.length*4);
+bind.set(new Float32Array(e.memory.buffer,e.fine_material(),count*4));
+g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,bind,g.STATIC_DRAW);g.vertexAttribPointer(3,4,g.FLOAT,false,0,0);g.enableVertexAttribArray(3);
+for(let i=0;i<stride;i++){for(let j=0;j<9;j++){let a=count+i+j*stride,b=count+(i+1)%stride+j*stride;quad(a,b,b+stride,a+stride);colors[a]=[2,2,1,1,2,2,1,1,1][j];colors[a+stride]=1;}}
+for(let j=1;j<stride-1;j++){
+ const end=count+9*stride;
+ indices.push(count,count+j+1,count+j,end,end+j,end+j+1);
+}
+const mainIndices=indices.length,sides=10,rings=10;
+const display=$('#layers'),layerLoc=g.getUniformLocation(prog,'layer');
+let used=0;
+for(let item=0;item<300;item++){
+ let start=limit+item*sides*rings;
+ for(let j=1;j<rings;j++)for(let i=0;i<sides;i++){
+    const a=start+(j-1)*sides+i,b=start+(j-1)*sides+(i+1)%sides;
+    quad(a,b,b+sides,a+sides)
+ }
+}
+g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),g.STATIC_DRAW);
+function segment(kind,r,ax,ay,az,bx,by,bz){
+ const vx=bx-ax,vy=by-ay,vz=bz-az,length=Math.hypot(vx,vy,vz);
+ if(length<.001||used>=300)return;
+ const x=vx/length,y=vy/length,z=vz/length,L=Math.hypot(x,y);
+ const dx=L>1e-6?-y/L:1,dy=L>1e-6?x/L:0,ex=-z*dy,ey=z*dx,ez=x*dy-y*dx;
+ const offset=limit+used++*sides*rings;
+ const profile=kind===10||kind===11?[.01,.32,.32,.32,.32,.32,.94,.52,.2,.01]:kind===0?[.09,.88,1.16,.95,.71,.68,.89,1.15,.98,.09]:
+   kind===4||r>1.8?[.08,.46,.74,.96,1.04,1,.87,.65,.44,.07]:
+   [.1,.93,1,1,1,1,1,1,.93,.1];
+ for(let j=0;j<rings;j++){
+    let u=[0,.036,.102,.19,.34,.64,.81,.91,.964,1][j];
+    const slope=j===0?1:j===9?-1:(profile[j+1]-profile[j-1])*r*5/length;
+    for(let i=0;i<sides;i++){
+       const a=i*2*Math.PI/sides,c=Math.cos(a),s=Math.sin(a);
+       const nx=c*dx+s*ex,ny=c*dy+s*ey,nz=s*ez,q=offset+j*sides+i;
+       colors[q]=kind+3;const rad=profile[j]*r;
+       xyz[3*q]=ax+u*vx+rad*nx;xyz[3*q+1]=ay+u*vy+rad*ny;xyz[3*q+2]=az+u*vz+rad*nz;
+       norms[3*q]=nx-x*slope;norms[3*q+1]=ny-y*slope;norms[3*q+2]=nz-z*slope
+    }
+ }
+}
+const buffers=[xyz,norms,colors].map((a,i)=>{let b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,a,g.DYNAMIC_DRAW);g.vertexAttribPointer(i,i==2?1:3,g.FLOAT,false,0,0);g.enableVertexAttribArray(i);return b});
+const lens=g.getUniformLocation(prog,'lens'),center=g.getUniformLocation(prog,'center');
+// Atlas data in wasm memory: counts, 16-float vertex records, triangles.
+const ptrAtlas=e.atlas_data();
+const [nv,nt,nb]=new Uint32Array(e.memory.buffer,ptrAtlas,3);
+const bindAtlas=new Float32Array(e.memory.buffer,ptrAtlas+12,nv*16);
+const triangles=new Uint32Array(e.memory.buffer,ptrAtlas+12+64*nv,3*nt).slice();
+const parts=ATLAS_PARTS;
+const chosen=$('#part');
+for(let i=29;i<parts.length;i++){
+ const option=new Option(parts[i][0],i);
+ chosen.add(option);
+}
+const atlasVAO=g.createVertexArray();
+g.bindVertexArray(atlasVAO);
+const surfaces=new Float32Array(nv),coords=new Float32Array(nv*4),normals=new Float32Array(nv*3);
+for(let i=0;i<nv;i++){
+ // Atlas groups 1..5 all use the muscle shader. 13 and 14 are reserved for force arrows.
+ surfaces[i]=bindAtlas[16*i+11]===0?10:11;
+ coords.set(bindAtlas.subarray(i*16,i*16+3),i*4);
+ coords[4*i+3]=bindAtlas[16*i+12];
+}
+const atlasBuffers=[new Float32Array(nv*3),normals,surfaces,coords].map((data,i)=>{
+ const buf=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buf);
+ g.bufferData(g.ARRAY_BUFFER,data,i<2?g.DYNAMIC_DRAW:g.STATIC_DRAW);
+ g.vertexAttribPointer(i,[3,3,1,4][i],g.FLOAT,false,0,0);g.enableVertexAttribArray(i);return buf;
+});
+g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());
+g.bufferData(g.ELEMENT_ARRAY_BUFFER,triangles,g.STATIC_DRAW);
+g.bindVertexArray(null);
+function prepareAtlas(){
+ const ptr=e.atlas_frame(live?5:mode);
+ const v=new Float32Array(e.memory.buffer,ptr,nv*3);
+ normals.fill(0);
+ for(let j=0;j<triangles.length;j+=3){
+    const a=3*triangles[j],b=3*triangles[j+1],c=3*triangles[j+2];
+    const x=v[b]-v[a],y=v[b+1]-v[a+1],z=v[b+2]-v[a+2];
+    const dx=v[c]-v[a],dy=v[c+1]-v[a+1],dz=v[c+2]-v[a+2];
+    const nx=y*dz-z*dy,ny=z*dx-x*dz,nz=x*dy-y*dx;
+    for(const q of [a,b,c]){normals[q]+=nx;normals[q+1]+=ny;normals[q+2]+=nz;}
+ }
+ g.bindVertexArray(atlasVAO);
+ g.bindBuffer(g.ARRAY_BUFFER,atlasBuffers[0]);g.bufferSubData(g.ARRAY_BUFFER,0,v);
+ g.bindBuffer(g.ARRAY_BUFFER,atlasBuffers[1]);g.bufferSubData(g.ARRAY_BUFFER,0,normals);
+ g.bindVertexArray(null);
+}
+function drawAtlas(layer){
+ g.bindVertexArray(atlasVAO);
+ if(layer!==4)g.drawElements(g.TRIANGLES,nb*3,g.UNSIGNED_INT,0);
+ if(layer!==1){
+    const part=Number(chosen.value);
+    if(part<0)g.drawElements(g.TRIANGLES,(nt-nb)*3,g.UNSIGNED_INT,nb*12);
+    else{
+        const [name,offset,size]=parts[part];
+        g.drawElements(g.TRIANGLES,size*3,g.UNSIGNED_INT,offset*12);
+    }
+ }
+ g.bindVertexArray(null);
+}
+
+let live=false,wrinkles=1,mode=0,tick=0,playing=true,yaw,pitch,zoom,last=0,speed=.24,mass=12,balance=4,gain=1;
+const home=()=>{if(mode>=7){yaw=0;pitch=0;zoom=1;return}if(mode===6){yaw=-.14;pitch=.5;zoom=1;return}yaw=mode==1?.776:mode>=3?-.25:3.28;pitch=mode==1?.751:mode>=3?0:.19;zoom=mode==1||mode>=3?1.30:1.02};
+function skinNormals(){
+ for(let j=0;j<skinIndices;j+=3){
+  let i=3*indices[j],b=3*indices[j+1],c=3*indices[j+2];
+  let x=xyz[b]-xyz[i],y=xyz[b+1]-xyz[i+1],z=xyz[b+2]-xyz[i+2],u=xyz[c]-xyz[i],v=xyz[c+1]-xyz[i+1],w=xyz[c+2]-xyz[i+2];
+  const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+  norms[i]+=nx;norms[i+1]+=ny;norms[i+2]+=nz;
+  norms[b]+=nx;norms[b+1]+=ny;norms[b+2]+=nz;
+  norms[c]+=nx;norms[c+1]+=ny;norms[c+2]+=nz;
+ }
+}
+const pairedLoc=g.getUniformLocation(prog,'paired');
+let legendsReady=false;
+function legends(keys){
+ const c=document.createElement('canvas');c.width=2048;c.height=768;
+ const ctx=c.getContext('2d');
+ ctx.fillStyle='white';ctx.textBaseline='middle';ctx.textAlign='center';
+ const special=['','~','DEL','TAB','\\','CAPS','RETURN','SHIFT','CTRL','FN','ALT','CMD'];
+ for(const [code,x,y] of keys){
+   const label=special[code]??String.fromCharCode(code).toUpperCase();
+   ctx.font='bold '+(label.length<2?29:18)+'px sans-serif';
+   ctx.fillText(label,(x+140)*6,(60-y)*6);
+ }
+ g.activeTexture(g.TEXTURE2);g.bindTexture(g.TEXTURE_2D,g.createTexture());
+ g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,c);g.generateMipmap(g.TEXTURE_2D);
+ g.uniform1i(g.getUniformLocation(prog,'legends'),2);legendsReady=true;
+}
+function prepareBoard(keys){
+ if(!legendsReady)legends(keys);
+ let j=0;
+ function block(x,y,w,h,z,bottom,kind){
+   const ring=(level,inset)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>[x+u*(w/2-inset),y+v*(h/2-inset),level]);
+   const a=ring(bottom,0),b=ring(z-.75,0),c=ring(z,.8);
+   function face([p,q,r,s],n){
+     for(let point of [p,q,r,p,r,s]){
+       xyz.set(point,3*j);norms.set(n,3*j);colors[j++]=kind;
+     }
+   }
+   face(c,[0,0,1]);face(a,[0,0,-1]);
+   [[0,-1],[1,0],[0,1],[-1,0]].forEach(([u,v],i)=>{
+      const next=(i+1)%4;
+      face([a[i],a[next],b[next],b[i]],[u,v,0]);
+      face([b[i],b[next],c[next],c[i]],[u,v,1]);
+   });
+ }
+ block(8,-137.5,324,69,13.45,-19,20);
+ block(17,0,301,106,-7,-19,20);
+ for(const [,x,y,w,depth] of keys)block(x,y,w,17,-depth,-9,depth>=1?22:21);
+ upload(j);
+ colors.fill(0,0,j);
+ return j;
+}
+function upload(size){
+ [xyz,norms,colors].forEach((a,i)=>{
+   g.bindBuffer(g.ARRAY_BUFFER,buffers[i]);
+   g.bufferSubData(g.ARRAY_BUFFER,0,a,0,size*(i===2?1:3));
+ });
+}
+const studyInfo=[
+ ['ペン先でループを描き、一度紙から離して下線を引きます。線と軸は指定した軌跡に沿います。',['筆記',1.52],['ペンを浮かす',3.12],['下線',3.68]],
+ ['人差し指と中指を広げて地図を拡大し、人差し指で送ります。',['ピンチ',.55],['拡大',1.6],['スクロール',2.86]],
+ ['白鍵を一音ずつ弾いた後、3本の指で和音を押さえます。',['分散和音',.73],['和音',3.25],['離鍵',3.8]],
+ ['指を交互に上げ、前後のパッドを叩き分けます。',['一打目',.32],['連打',2.07],['小指',2.51]],
+ ['逆方向に動かす2本のフェーダーに、途中で薬指を加えます。',['二指',1.22],['三指',2.35],['離す',3.86]],
+ ['小指から順に曲げます。関節が曲がり始める時刻をずらして、逆順に開きます。',['小指から',.8],['屈曲',1.86],['伸展',2.89]]
+];
+const propArray=g.createVertexArray(), propBuffer=g.createBuffer();
+g.bindVertexArray(propArray);g.bindBuffer(g.ARRAY_BUFFER,propBuffer);
+g.vertexAttribPointer(0,3,g.FLOAT,false,16,0);g.enableVertexAttribArray(0);
+g.vertexAttribPointer(2,1,g.FLOAT,false,16,12);g.enableVertexAttribArray(2);
+g.bindVertexArray(null);
+const objectMode=g.getUniformLocation(prog,'objectMode');
+// Split the framebuffer, not the simulation. All views share one tick and one
+// set of uploaded buffers. Each camera clips to its own rectangle.
+let layout='views', panes=[], signature='';
+const orbit=[0,1,2].map(()=>({x:0,y:0,k:1}));
+function clearOrbit(){for(const c of orbit)Object.assign(c,{x:0,y:0,k:1})}
+function configureViews(){
+ const d=Math.min(window.devicePixelRatio||1,2);
+ const w=Math.max(1,Math.round(canvas.clientWidth*d)),h=Math.max(1,Math.round(canvas.clientHeight*d));
+ const key=[layout,mode,display.selectedIndex,w,h].join('/');
+ if(key===signature)return;
+ signature=key;
+ canvas.width=w;canvas.height=h;
+ const cut=Math.round(w*.615),half=Math.round(h/2),row=Math.round(h*.565);
+ const sideBySide=w>h*1.08;
+ let rects=[[0,0,w,h]];
+ if(layout==='layers'&&w>h*1.22){
+   rects=[0,1,2].map(i=>[Math.round(w*i/3),0,Math.round(w*(i+1)/3)-Math.round(w*i/3),h]);
+ }else if(layout!=='one'){
+   const mid=Math.round(w/2);
+   rects=sideBySide?[[0,0,cut,h],[cut,0,w-cut,half],[cut,half,w-cut,h-half]]:
+                    [[0,0,w,row],[0,row,mid,h-row],[mid,row,w-mid,h-row]];
+ }
+ const materials=mode>=6?[6,8,7]:mode===1?[6,3,7]:[6,1,2];
+ const cameras=mode===6?['両手','右手の打鍵','左手の打鍵']:mode>=7&&mode!==12?['全景','真上','低い角度']:['全景','反対側','側面'];
+ const tags=$('#tags');tags.replaceChildren();
+ panes=rects.map(([x,y,width,height],i)=>{
+   const layer=layout==='layers'?materials[i]:display.selectedIndex;
+   const label=layout==='layers'?display.options[layer].textContent:cameras[i];
+   if(layout!=='one'){
+     const tag=document.createElement('span');
+     Object.assign(tag.style,{left:x/w*100+'%',top:y/h*100+'%',width:width/w*100+'%',height:height/h*100+'%'});
+     const title=document.createElement('i'),letter=document.createElement('b');
+     letter.textContent='ABC'[i];title.append(letter,label);tag.append(title);tags.append(tag);
+   }
+   return {x,y,w:width,h:height,i,layer};
+ });
+ display.hidden=$('#drawLabel').hidden=layout==='layers';
+ $('#hint').textContent=(layout==='views'?'各画面を個別に回転・拡大できます。':layout==='layers'?'3画面の視点が連動します。':'ドラッグで回転、ホイールで拡大。')+' ダブルクリックで視点を戻す';
+ canvas.style.background=display.selectedIndex===7&&layout!=='layers'?'#fff':'';
+}
+const tiltLoc=g.getUniformLocation(prog,'tilt');
+function cameraFor(panel,study){
+ const i=layout==='views'?panel.i:0;
+ const move=orbit[i];
+ let a=yaw,b=pitch,k=zoom,c,span,tall;
+ if(mode>=7){
+   const [x,y,z,size,az,el]=study;
+   a+=az;b+=el;c=[x,y,z];span=size;tall=size*.78;
+   if(i===1){a=0;b=mode===12?Math.PI:0;k=1.08}
+   if(i===2){a=mode===12?1.39:az+.32;b=mode===12?.12:1.28;k=1.14;tall=size*.57}
+   if(mode===12){span=211;tall=247;if(i===1)a=Math.PI}
+ }else if(mode===6){
+   c=[9,-52,18];span=354;tall=247;
+   if(i===1){a=2.43;b=1.01;c=[66,-13,25];span=157;tall=105;k=1}
+   if(i===2){a=3.02;b=1.4;c=[-47,-33,16];span=166;tall=105;k=1}
+ }else{
+   c=mode===1?[22,93,41]:[0,mode>=3?88:29,0];
+   span=mode===1?282:mode>=3?239:295;tall=mode<3&&mode!==1?351:306;
+   if(i===1){a=mode===1?3.89:mode>=3?3.21:.12;b=0;k=1.19}
+   if(i===2){a=mode===1?-1.13:1.43;b=.08;k=1.23}
+ }
+ // Use the extra vertical space of a tall column for a closer look at the fingers.
+ if(layout==='layers'&&panel.h>panel.w*1.12){
+   if(mode===3||mode===4){span=202;c=[6,69,11]}
+   if(mode===0||mode===2)span=228;
+   if(mode===1)span=249;
+   if(mode>=7&&mode!==12)span*=.76;
+ }
+ const scale=Math.min(panel.w/span,panel.h/tall)*k*move.k;
+ g.uniform4f(lens,a+move.x,b+move.y,scale*2/panel.w,scale*2/panel.h);
+ g.uniform3f(center,...c);
+}
+function forViews(study,paint){
+ for(const panel of panes){
+   const {x,y,w,h,layer}=panel;
+   g.viewport(x,canvas.height-y-h,w,h);
+   g.scissor(x,canvas.height-y-h,w,h);
+   g.uniform1i(layerLoc,layer);
+   cameraFor(panel,study);
+   paint(layer);
+ }
+}
+function beginViews(){
+ configureViews();
+ g.disable(g.SCISSOR_TEST);
+ g.clearColor(0,0,0,0);
+ g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+ g.enable(g.SCISSOR_TEST);
+ if(layout==='layers'&&!exporting){
+   for(const {x,y,w,h,layer} of panes)if(layer===7){
+     g.scissor(x,canvas.height-y-h,w,h);g.clearColor(1,1,1,1);g.clear(g.COLOR_BUFFER_BIT);
+   }
+ }
+}
+function drawStudy(){
+ const ptr=e.study_frame(mode-7,Math.floor(tick),wrinkles);
+ const a=new Float32Array(e.memory.buffer,ptr);
+ const first=12+3*count;
+ if(a[11]&&$('#objects').checked){
+   g.uniform1i(objectMode,1);
+   g.bindVertexArray(propArray);g.bindBuffer(g.ARRAY_BUFFER,propBuffer);
+   g.bufferData(g.ARRAY_BUFFER,a.subarray(first,first+a[11]*4),g.DYNAMIC_DRAW);
+   forViews(a,layer=>{if(layer!==7)g.drawArrays(g.TRIANGLES,0,a[11])});
+   g.bindVertexArray(null);
+   g.uniform1i(objectMode,0);
+ }
+ xyz.set(a.subarray(12,first));
+ norms.fill(0);skinNormals();upload(count);
+ forViews(a,()=>g.drawElements(g.TRIANGLES,skinIndices,g.UNSIGNED_INT,0));
+ const digits=['親指','人差し指','中指','薬指','小指'].filter((_,i)=>a[6+i]>.85);
+ $('#readout').textContent=mode===12?'':digits.length?'動作中　'+digits.join('・'):'';
+}
+function drawTyping(){
+ const ptr=e.typing_frame(Math.floor(tick),wrinkles);
+ const data=new Float32Array(e.memory.buffer,ptr);
+ const base=count*6;
+ const [entered,side,digit,key,force,total]=data.subarray(base,base+6);
+ const start=base+6,end=start+5*total;
+ const keys=Array.from({length:total},(_,i)=>data.subarray(start+5*i,start+5*i+5));
+ const typed=String.fromCharCode(...data.subarray(end,end+entered));
+ const finger=key<0?'離鍵':(side?'右':'左')+['親指','人差し指','中指','薬指','小指'][digit]+'　'+(keys[key][0]===32?'SPACE':String.fromCharCode(keys[key][0]).toUpperCase());
+ $('#readout').textContent='› '+typed+'▏\n'+finger+'　'+(keys[key]?.[4]??0).toFixed(2)+' mm　'+force.toFixed(2)+' N';
+ if($('#objects').checked&&panes.some(view=>view.layer!==7)){
+   const vertices=prepareBoard(keys);
+   forViews(null,layer=>{if(layer!==7)g.drawArrays(g.TRIANGLES,0,vertices)});
+ }
+ for(let i=0;i<2;i++){
+   xyz.set(data.subarray(i*3*count,(i+1)*3*count));
+   norms.fill(0);skinNormals();
+   if(i===0)for(let j=0;j<3*count;j++)norms[j]=-norms[j];
+   upload(count);forViews(null,()=>g.drawElements(g.TRIANGLES,skinIndices,g.UNSIGNED_INT,0));
+ }
+}
+function draw(dt){
+ beginViews();
+ g.uniform1i(pairedLoc,Number(mode>=6));
+ if(mode>=7){drawStudy();return}
+ if(mode===6){drawTyping();return}
+ let p=e.frame(live?5:mode,mode==2?Math.round(dt*2400):Math.floor(tick));
+ const fp=e.fine_frame(wrinkles);let pose=new Float32Array(e.memory.buffer,p,n*3+26);
+ const metadata=pose.subarray(3*n+6);
+ const structure=new Float32Array(e.memory.buffer,p+(n*3+26)*4,metadata[19]*8);
+ used=0;norms.fill(0);
+ const layer=layout==="layers"?(mode===1?3:2):display.selectedIndex;
+ const output=$('#readout');
+ const showParts=layer===2||layer===4||layer===5;
+ $('#selector').hidden=!showParts;
+ const note=layer===1?'手の骨 27 個 ＋ 橈骨・尺骨':showParts?(Number(chosen.value)<0?'赤は筋腹、白は腱と腱膜です。':parts[Number(chosen.value)][3]):'';
+ output.textContent=note;
+ if(mode===1){
+    let line=metadata[3]?'接触を失いました':('重心　'+Array.from(metadata.subarray(0,3),v=>v.toFixed(1)).join('  ')+' mm');
+    const dot=(kind,r,x,y,z)=>segment(kind,r,x,y,z-r,x,y,z+r);
+    if(layer===3){
+       const q=p+(n*3+26+structure.length)*4;
+       const points=new Float32Array(e.memory.buffer,q,1)[0];
+       const trace=new Float32Array(e.memory.buffer,q+4,3*points);
+       for(let i=3;i<trace.length;i+=3)segment(5,.84,...trace.subarray(i-3,i+3));
+       dot(5,2.7,...metadata.subarray(0,3));
+    }
+    for(let i=0;i<3;i++){
+       const j=4+i*5,load=metadata[j];
+       line+='\n'+['親　','人差','中　'][i]+' '+load.toFixed(2)+' N   '+metadata[j+1].toFixed(1)+' kPa';
+       if(layer===3&&load>0)dot(6,2+Math.min(load,1.5)*1.7,...metadata.subarray(j+2,j+5));
+    }
+    if(live){
+       const data=new Float32Array(e.memory.buffer,e.live_readout(),29);
+       line='回転 '+data[0].toFixed(1)+'°　'+(metadata[3]?'非接触':'接触中')+'\n';
+       line+='　　 押すN  摩擦N   爪N  平均kPa';
+       for(let i=0;i<3;i++){
+          const a=1+i*6;
+          line+='\n'+['親　','人差','中　'][i]+Array.from(data.subarray(a,a+4),(x,j)=>x.toFixed(j===3?1:2).padStart(j===3?8:6)).join('');
+       }
+       if(data[28]>0)line+='\n指腹以外の接触　'+data[28].toFixed(2)+' N';
+       if(layer===3){
+          for(let i=0;i<3;i++){
+            const origin=metadata.slice(6+5*i,9+5*i);
+            const f=data.slice(19+3*i,22+3*i);
+            for(let sign of [-1,1]){
+              const end=origin.map((v,k)=>v+sign*52*f[k]);
+              segment(sign>0?10:11,2.35,...origin,...end);
+            }
+          }
+          line+='\n水色　ペンへの力　　赤　指への反力';
+       }
+       line+='\n滑りの割合　'+[5,11,17].map(j=>Math.round(100*data[j])+'%').join('  ');
+    }
+    output.textContent=(note?note+'\n':'')+line;
+ }
+ xyz.set(new Float32Array(e.memory.buffer,fp,3*count));
+ skinNormals();
+ if(mode==1){
+  let [x,y,z,u,v,w]=pose.slice(3*n);let r=Math.hypot(u,v)||1;
+  for(let i=0;i<stride;i++){
+   let a=i*2*Math.PI/stride,s=Math.sin(a),c=Math.cos(a);
+   let dx=(v*c+u*w*s)/r,dy=(-u*c+v*w*s)/r,dz=-r*s;
+   for(let j=0;j<10;j++){let h=[-74,-67,-66,balance-1,balance-1,balance+1,balance+1,71,73,74][j],rad=[.1,4.85,5,5,5,5,5,5,4.6,.05][j];
+    let q=(count+j*stride+i)*3;
+    xyz.set([x+u*h+dx*rad,y+v*h+dy*rad,z+w*h+dz*rad],q);norms.set([dx,dy,dz],q)}
+  }
+ }
+ g.uniform1f(tiltLoc,mode===1?2.251:mode>=3?1.57:3.36);
+ upload(limit+used*rings*sides);
+ if(showParts||layer===1)prepareAtlas();
+ forViews(null,kind=>{
+   if(kind===0||kind===3||kind>=5){
+     g.drawElements(g.TRIANGLES,mode===1?mainIndices:skinIndices,g.UNSIGNED_INT,0);
+     if(kind===5)g.clear(g.DEPTH_BUFFER_BIT);
+   }else if(mode===1){
+     g.drawElements(g.TRIANGLES,mainIndices-skinIndices,g.UNSIGNED_INT,skinIndices*4);
+   }
+   if([1,2,4,5].includes(kind))drawAtlas(kind);
+   if(used&&kind===3){
+     g.clear(g.DEPTH_BUFFER_BIT);
+     g.drawElements(g.TRIANGLES,used*sides*(rings-1)*6,g.UNSIGNED_INT,mainIndices*4);
+   }
+ });
+}
+let dirty=true;display.onchange=chosen.onchange=()=>dirty=true;
+$('#views').querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+ clearOrbit();
+ if(mode>=7){
+   const ptr=e.study_frame(mode-7,Math.floor(tick),wrinkles);
+   const [, , , ,az,el]=new Float32Array(e.memory.buffer,ptr,6);
+   yaw=-az;pitch=[0,Math.PI,1.39,.25][i]-el;zoom=i===3?.68:1;dirty=true;return
+ }
+ if(mode===6){yaw=[0,0,0,-.1][i];pitch=[0,Math.PI,1.4,.55][i];zoom=i===3?.7:1;dirty=true;return}
+ yaw=mode==1||mode>=3?.08:3.21;
+ pitch=[.12,Math.PI,-1.34,.15][i]+(mode==1||mode>=3?Math.PI:0);
+ zoom=i===3?.76:1.13;dirty=true;
+});
+function pointerCamera(event){
+ if(layout!=='views')return orbit[0];
+ const r=canvas.getBoundingClientRect();
+ const u=(event.clientX-r.left)*canvas.width/r.width,v=(event.clientY-r.top)*canvas.height/r.height;
+ return orbit[panes.find(p=>u>=p.x&&v>=p.y&&u<p.x+p.w&&v<p.y+p.h)?.i??0];
+}
+const pointers=new Map();
+function magnify(c,factor){c.k=Math.min(4,Math.max(.5,c.k*factor));dirty=true}
+canvas.onpointerdown=e=>{
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,c: pointerCamera(e)});
+ canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove=e=>{
+ const drag=pointers.get(e.pointerId);
+ if(!drag)return;
+ const other=[...pointers.values()].find(v=>v!==drag&&v.c===drag.c);
+ if(other){
+   const dist=(x,y)=>Math.hypot(x-other.x,y-other.y);
+   magnify(drag.c,dist(e.clientX,e.clientY)/Math.max(1,dist(drag.x,drag.y)));
+ }else{
+   drag.c.x+=(e.clientX-drag.x)*.008;drag.c.y+=(e.clientY-drag.y)*.008;
+ }
+ drag.x=e.clientX;drag.y=e.clientY;dirty=true;
+};
+canvas.onlostpointercapture=e=>pointers.delete(e.pointerId);
+canvas.ondblclick=()=>{home();clearOrbit();dirty=true};
+canvas.onwheel=e=>{e.preventDefault();magnify(pointerCamera(e),Math.exp(-e.deltaY*.001))};
+function chooseLayout(name){
+ layout=name;clearOrbit();home();dirty=true;
+ for(const button of $('#layout').children)button.setAttribute('aria-pressed',String(button.dataset.layout===name));
+}
+for(const button of $('#layout').children)button.onclick=()=>chooseLayout(button.dataset.layout);
+for(const [id,name] of [[6,'打鍵'],[7,'筆記'],[8,'スマホ'],[9,'ピアノ'],[10,'パッド'],[11,'ミキサー'],[5,'ペン回し'],[3,'握り'],[12,'ウェーブ'],[0,'前腕'],[4,'親指'],[2,'手動']]){
+ const button=document.createElement('button');button.textContent=name;button.dataset.id=id;
+ button.onclick=()=>{$('#mode').selectedIndex=id;reset()};
+ $('#quick').append(button);
+}
+const seek=$('#seek'),play=$('#play');
+function animate(v){playing=v;play.textContent=v?'停止':'再生'}
+function slider(name,value,min,max,step,set,parent=$('#controls')){
+ const label=document.createElement('label');label.innerHTML='<b>'+name+'</b><output></output><input type="range">';
+ const input=label.querySelector('input'),out=label.querySelector('output');
+ Object.assign(input,{min,max,step,value});out.value=value;
+ input.setAttribute("aria-label",name);input.oninput=()=>{out.value=input.value;set(Number(input.value))};parent.append(label);
+}
+function stops(){
+ const host=$('#stops');host.replaceChildren();
+ const button=(label,action)=>{
+   const b=document.createElement('button');b.textContent=label;
+   b.onclick=()=>{tick=action();animate(false);dirty=true};
+   host.append(b);
+ };
+ if(mode===3){
+   for(const [label,t] of [['握り切る',3200],['一本指',5700],['二本指',7100]])button(label,()=>t);
+ }else if(mode>=7){
+   for(const [name,time] of studyInfo[mode-7].slice(1))button(name,()=>Math.round(time*2400));
+ }else if(mode===6){
+   const marks=[];
+   for(let i=0;e.typing_strike(i)<=e.typing_ticks();i++)marks.push(e.typing_strike(i));
+   button('← 前の打鍵',()=>marks.findLast(t=>t<tick)??0);
+   button('次の打鍵 →',()=>marks.find(t=>t>tick)??e.typing_ticks());
+ }else if(live){
+   for(const [label,t] of [['送り',456],['親指で支持',768],['受け',1536],['握り直し',4440]])button(label,()=>t);
+ }
+}
+function reset(){
+ clearOrbit();
+ for(const b of $('#quick').children)b.setAttribute('aria-pressed',String(+b.dataset.id===$('#mode').selectedIndex));
+ document.querySelector('aside').scrollTop=0;live=$('#mode').selectedIndex===5;mode=live?1:$('#mode').selectedIndex;tick=0;mass=12;balance=4;gain=1;speed=mode==1?.45:1;
+ e.reset(1,0,mass,balance,gain);stops();home();animate(true);for(const o of display.options)o.disabled=mode>=6&&![0,6,7,8].includes(o.index);
+ if(display.selectedOptions[0].disabled)display.selectedIndex=6;
+ if(mode>=6)$('#selector').hidden=true;
+ $('#propToggle').hidden=mode<6||mode===12;
+ $('#objects').onchange=()=>dirty=true;
+ $('#objects').checked=true;
+ $('#views').children[0].textContent=mode>=6?'上面':'手の甲';
+ $('#views').children[1].textContent=mode>=6?'下面':'掌';
+ seek.max=mode>=7?9600:mode===6?e.typing_ticks():mode===1?4487:mode>=3?12000:14400;
+ $('#timeline').style.display=mode==2?'none':'flex';$('#controls').innerHTML='';
+ wrinkles=1;slider("皮膚の伸縮によるシワ",1,0,1.5,.05,v=>{wrinkles=v;dirty=true});
+ if(mode!=2)slider('再生速度 ×',speed,.1,1.5,.05,v=>speed=v);
+ if(mode==1){
+   let mu=.52,backing=1,delay=0;
+   const restart=()=>{
+     if(live)seek.max=e.live_setup(mass,balance,gain,mu,backing,delay/10);
+     else e.reset(1,0,mass,balance,gain);
+     tick=0;last=0;animate(true);
+   };
+   if(live){
+     restart();
+     slider('摩擦係数',mu,0,1,.01,v=>{mu=v;restart()});
+     slider('爪の支え ×',backing,0,1.5,.05,v=>{backing=v;restart()});
+     slider('人差し指の遅れ（ms）',0,0,80,10,v=>{delay=v;restart()});
+   }
+   slider('軸の質量（g）',12,7,20,.5,v=>{mass=v;restart()});
+   slider('中央から重心まで（mm）',4,-12,12,.5,v=>{balance=v;restart()});
+   slider(live?'中指の送り ×':'中指の力 ×',1,0,1.4,.05,v=>{gain=v;restart()});
+ }
+ if(mode==2){
+ const names=['親指','人差し指','中指','薬指','小指'];
+ const values=[0,-.15,-.6,.2,0,.12,.088,.144,.2,.256];
+ ['手首','前腕の回旋','指の開き','親指の対立','力み','親指','人差し指','中指','薬指','小指'].forEach((name,j)=>{
+    e.control(j,values[j]);
+    slider(name,values[j],[-1,-1,-.9,0,0][j]??-.4,1,.01,v=>e.control(j,v));
+ });
+ const more=document.createElement('details');more.innerHTML='<summary>関節ごとの微調整</summary>';$('#controls').append(more);
+ names.forEach((name,d)=>(d?['MP','PIP','DIP']:['CM','MP','IP']).forEach((joint,j)=>{
+  slider(name+' '+joint,0,-.6,.6,.01,v=>e.control(10+3*d+j,v),more)
+ }));
+}
+ $('#about').textContent=mode>=7?studyInfo[mode-7][0]:mode===6?'左右の指で例文を打ちます。キーの沈みと推定荷重を表示します。シルエットに切り替えると手だけを切り出せます。':live?'指先の目標位置を入力し、ペンの動きを計算します。爪の寄与は押す力の内数です。数値はモデルの推定値です。摩擦係数を0.20に下げて、同じ指の動きでの違いを確認できます。落下時は床を設けていません。':['手首を反らしたときの指の曲がり方と、その後で指を伸ばす動作を比較できます。','0.22〜0.65秒で一回転。その後は軸を立てて指を掛け替えます。接触表示では緑が指の接点、橙の線が回転中の重心の軌跡です。圧力は推定値です。条件を変えると同じ力の配分では握り直せない場合があります。','各値は筋群への指令です。指の設定を保ったまま手首を反らすと、連動が見えます。極端な組み合わせでは皮膚が交差する場合があります。','指の屈伸を確認するための姿勢です。停止してシワの量を変え、同じ角度で比較できます。','親指の付け根からの回旋と、母指球のふくらみ、縦じわの変化を確認できます。'][mode];
+}
+let exporting=false;
+$('#save').onclick=()=>{
+ if(mode!==2)animate(false);
+ exporting=true;
+ try{draw(0)}finally{exporting=false;dirty=true}
+ canvas.toBlob(blob=>{
+  if(!blob)return;
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='hand-'+mode+'-'+Math.floor(tick)+'.png';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ });
+};
+play.onclick=()=>{if(tick>=+seek.max)tick=0;animate(!playing)};$('#mode').onchange=reset;$('#again').onclick=reset;
+window.onresize=()=>dirty=true;
+seek.oninput=()=>{dirty=true;tick=+seek.value;animate(false)};
+reset();
+function step(now){
+ const dt=Math.min(.06,(now-last)/1000);last=now;
+ if(playing&&mode!=2){
+    tick+=dt*2400*speed;
+    if(tick>=+seek.max){
+      if($('#loop').checked)tick%=+seek.max;
+      else{tick=+seek.max;dirty=true;animate(false)}
+    }
+ }
+ seek.value=tick;$('time').textContent=(tick/2400).toFixed(3)+' s';
+ if(playing||mode===2||dirty){draw(dt);dirty=false}requestAnimationFrame(step)
+}
+requestAnimationFrame(step);
+})().catch(e=>{document.querySelector('#about').textContent=String(e);console.error(e)});
+</script></html>

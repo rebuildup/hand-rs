@@ -1,0 +1,53 @@
+name: Publish hand-rs
+on:
+  push:
+    branches: [main]
+    paths: ['docs/releases/*.md']
+
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    concurrency: publish-release
+    steps:
+      - name: Publish the merged release and verify the downloaded viewer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          branch=$(gh api "$api/commits/$GITHUB_SHA/pulls" | jq -er --arg sha "$GITHUB_SHA" --arg repo "$GH_REPO" '
+            .[] | select(.merged_at and .merge_commit_sha == $sha and .base.ref == "main" and .head.repo.full_name == $repo) | .head.ref')
+          [[ "$branch" =~ ^release-([0-9]+)-([0-9]+)-([0-9]+)$ ]]
+          tag="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+          gh api "$api/contents/docs/releases/$tag.md?ref=$GITHUB_SHA" --jq .content | base64 -d > notes.md
+          gh api "$api/contents/Cargo.toml?ref=$GITHUB_SHA" --jq .content | base64 -d > Cargo.toml
+          grep -Fx "version = \"${tag#v}\"" Cargo.toml
+          zip=hand-motion.zip
+          blob=$(gh api "$api/contents/demo/$zip?ref=$GITHUB_SHA" --jq .sha)
+          gh api "$api/git/blobs/$blob" --jq .content | base64 -d > "$zip"
+          test "$(git hash-object "$zip")" = "$blob"
+          unzip -t "$zip"
+          grep -F "$(sha256sum "$zip" | cut -d' ' -f1)" notes.md
+          existing=$(gh api "$api/git/matching-refs/tags/$tag" | jq -r --arg tag "refs/tags/$tag" '.[] | select(.ref==$tag) | .object.sha')
+          if [[ -n "$existing" ]]; then
+            test "$existing" = "$GITHUB_SHA"
+          else
+            gh api "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA"
+          fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$zip" --verify-tag --target "$GITHUB_SHA" --title "hand-rs $tag" --notes-file notes.md
+          fi
+          test "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view "$tag" --json tagName,isDraft,isPrerelease,url | jq -er --arg tag "$tag" '
+            select(.tagName==$tag and (.isDraft or .isPrerelease | not)) | .url'
+          gh release download "$tag" --pattern "$zip" --dir verify
+          cmp "verify/$zip" "$zip"
+          sha256sum "verify/$zip"
