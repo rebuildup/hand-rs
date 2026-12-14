@@ -101,3 +101,18 @@ blender -b output/scene/hand-anatomy.blend --python-exit-code 1 -P tools/check_a
 ```
 
 アトラス自体を作り直す場合だけ、台帳と同一のOBJファイルを FJ番号.obj 形式で配置し、trimesh と SciPy を導入する。tools/fit_atlas.py にそのディレクトリを渡して一度実行し、study.bin と atlas.bin を再出力する。次に `python tools/calibrate.py output` と atlas.bin の再出力を1組として2回行う。最後にWASMとHTMLを再生成する。校正は内部の基準形状を上書きするので配布済みのファイルに追加実行しない。
+
+## README の動画と操作デモを更新する
+
+「計算結果を保存する」で作成した `output` を指定します。Bash、Python、ModernGL、EGL、NumPy、SciPy、Pillow、DejaVu Sans、FFmpeg（libx264 と libwebp_anim）が必要です。動画の中間ファイルは `output/gallery`、ループする WebP は `docs/motion` に出力します。
+
+```sh
+bash tools/motion_gallery.sh output
+```
+
+[ブラウザデモ](viewer.md#起動) をビルドした後に、HTML と出典をまとめたダウンロード用 ZIP を作ります。最後のコマンドは Playwright、Pillow、Chromium がある環境での操作検査です。
+
+```sh
+python tools/demo_archive.py
+python tools/check_viewer.py "$CHROMIUM"
+```
