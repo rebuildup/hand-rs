@@ -10,7 +10,7 @@ fn stroke(t: f64) -> V {
     V::new(x - 35., y, lift)
 }
 impl Scene {
-    pub(super) fn write(&mut self, t: f64, skin: &Surface, fine: &FineSkin, w: f64) {
+    pub(super) fn write(&mut self, t: f64, skin: &Surface, fine: &FineSkin, w: f64) -> [[V; 4]; 5] {
         self.camera = [20., -11., 28., 266., -0.32, 0.67];
         self.block([0., -30., -1.1], [355., 265., 2.], 3., 0xe5dfcf);
         for i in -7..5 {
@@ -78,5 +78,6 @@ impl Scene {
             self.tube(point + a * axis, point + b * axis, r, s, col);
         }
         self.contact = [1., 1., 1., 1., 0.];
+        h.joint_positions()
     }
 }

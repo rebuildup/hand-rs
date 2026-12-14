@@ -1,8 +1,15 @@
 [package]
 name = "hand-motion"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 description = "Forearm, digit and contact dynamics for animation"
+
+repository = "https://github.com/rebuildup/hand-rs"
+include = [
+    "/src/**", "/include/**", "/shaders/**", "/examples/**", "/tests/**",
+    "/assets/*.bin", "/assets/*.csv", "/notices/**", "/README.md", "/docs/**",
+    "/results/rendering.md", "/tools/check_webgpu.py", "/tools/hand_native.py", "/tools/export_glb.py", "/tools/showcase.py",
+]
 
 [lib]
 crate-type = ["rlib","cdylib"]
@@ -12,3 +19,7 @@ glam = { version="0.30", default-features=false, features=["std"] }
 
 [profile.release]
 lto = "thin"
+
+[features]
+default = []
+native = []

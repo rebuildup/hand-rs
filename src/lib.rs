@@ -27,3 +27,7 @@ pub mod live;
 pub mod studies;
 pub mod thumb;
 pub mod typing;
+
+#[cfg(all(feature = "native", not(target_arch = "wasm32")))]
+mod native;
+pub mod render;

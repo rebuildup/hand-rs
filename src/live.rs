@@ -134,7 +134,7 @@ impl World {
         std::array::from_fn(|i| h.position[i] + self.digits[i].offset)
     }
     /// Reactions on the three compliant tips. For the remaining contacts
-    /// the hand receives -supports[d].force at supports[d].point.
+    /// the hand receives `-supports[d].force` at `supports[d].point`.
     pub fn reactions(&self, rig: &Skeleton) -> [DigitLoad; 3] {
         std::array::from_fn(|i| {
             let p = self.patches[i];
