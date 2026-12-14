@@ -2,7 +2,7 @@
 
 手と前腕の動きを映像に使うための Rust ライブラリです。タイピングや筆記など11種類の動きから、好きな時刻の手を取り出せます。手首や指を自分で動かして、形や軌跡を描くこともできます。
 
-**[操作デモをダウンロード](https://github.com/rebuildup/hand-rs/raw/refs/heads/release-0-10-0/demo/hand-motion.zip)** · [操作ガイド](docs/viewer.md) · [開発版のソース](https://github.com/rebuildup/hand-rs/tree/release-0-10-0) · [Rust API](docs/rendering.md)
+**[操作デモをダウンロード](https://github.com/rebuildup/hand-rs/raw/refs/tags/v0.10.0/demo/hand-motion.zip)** · [操作ガイド](docs/viewer.md) · [v0.10.0 リリースノート](docs/releases/v0.10.0.md) · [Rust API](docs/rendering.md)
 
 ![タイピングを3視点で同期再生。左は両手、右上は右手、右下は左手。押したキーがオレンジに変わる](docs/motion/typing.webp)
 
@@ -38,10 +38,10 @@ ZIP を展開し、**`hand-motion.html`** をブラウザで開いてくださ�
 
 ## Rust で指先の軌跡を描く
 
-開発版は `release-0-10-0` にあります。Rust と Cargo があれば、指先の軌跡を SVG に書き出せます。
+Rust と Cargo があれば、指先の軌跡を SVG に書き出せます。
 
 ```sh
-git clone --branch release-0-10-0 https://github.com/rebuildup/hand-rs.git
+git clone --branch v0.10.0 https://github.com/rebuildup/hand-rs.git
 cd hand-rs
 cargo run --release --locked --offline --example paths > fingers.svg
 ```
@@ -60,7 +60,7 @@ cargo run --release --locked --offline --example paths > fingers.svg
 `Cargo.toml` の `[dependencies]` に追加します。クレート名は `hand-motion` です。
 
 ```toml
-hand-motion = { git = "https://github.com/rebuildup/hand-rs", branch = "release-0-10-0" }
+hand-motion = { git = "https://github.com/rebuildup/hand-rs", tag = "v0.10.0" }
 ```
 
 両手でタイピングする動きから、開始後 0.57 秒の左手を取り出す例です。
