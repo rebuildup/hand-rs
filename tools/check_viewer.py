@@ -82,6 +82,11 @@ if __name__ == '__main__':
         folder = Path(temp)
         with ZipFile('demo/hand-motion.zip') as archive:
             html = archive.read('hand-motion.html')
+            for notice in [Path('LICENSE'), *Path('notices').glob('*')]:
+                if notice.is_file():
+                    assert archive.read(notice.as_posix()) == notice.read_bytes()
+            for notice in ('LICENSE', 'notices/glam-MIT.txt'):
+                assert archive.read(notice).strip() in html
             assert html == Path('dist/hand-motion.html').read_bytes()
             entry = folder / 'hand-motion.html'
             entry.write_bytes(html)

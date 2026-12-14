@@ -5,8 +5,8 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 dest = Path('demo/hand-motion.zip')
 dest.parent.mkdir(exist_ok=True)
 with ZipFile(dest, 'w') as archive:
-    for src in [Path('dist/hand-motion.html'), *sorted(Path('notices').glob('*'))]:
-        if not src.is_file():
+    for src in [Path('dist/hand-motion.html'), Path('LICENSE'), *sorted(Path('notices').glob('*'))]:
+        if src.is_dir():
             continue
         path = src.name if src.suffix == '.html' else src.as_posix()
         entry = ZipInfo(path)
