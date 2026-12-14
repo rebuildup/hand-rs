@@ -25,6 +25,8 @@ out.mkdir(exist_ok=True)
 wasm=Path('target/wasm32-unknown-unknown/release/hand_motion.wasm')
 shutil.copy(wasm,out)
 html=Path('tools/viewer.html').read_text(encoding='utf-8')
+html=html.replace('HAND_LICENSE_HERE', Path('LICENSE').read_text(encoding='utf-8').strip())
+html=html.replace('GLAM_LICENSE_HERE', Path('notices/glam-MIT.txt').read_text(encoding='utf-8').strip())
 html=html.replace('WASM_HERE',encode(wasm.read_bytes()))
 charts_path = Path('assets/skin.npz')
 if not charts_path.is_file():

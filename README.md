@@ -2,7 +2,7 @@
 
 手と前腕の動きを映像に使うための Rust ライブラリです。タイピングや筆記など11種類の動きから、好きな時刻の手を取り出せます。手首や指を自分で動かして、形や軌跡を描くこともできます。
 
-**[操作デモをダウンロード](https://github.com/rebuildup/hand-rs/raw/refs/tags/v0.10.0/demo/hand-motion.zip)** · [操作ガイド](docs/viewer.md) · [v0.10.0 リリースノート](docs/releases/v0.10.0.md) · [Rust API](docs/rendering.md)
+**[操作デモをダウンロード](https://github.com/rebuildup/hand-rs/raw/refs/tags/v0.10.1/demo/hand-motion.zip)** · [操作ガイド](docs/viewer.md) · [v0.10.1 リリースノート](docs/releases/v0.10.1.md) · [Rust API](docs/rendering.md)
 
 ![タイピングを3視点で同期再生。左は両手、右上は右手、右下は左手。押したキーがオレンジに変わる](docs/motion/typing.webp)
 
@@ -41,7 +41,7 @@ ZIP を展開し、**`hand-motion.html`** をブラウザで開いてくださ�
 Rust と Cargo があれば、指先の軌跡を SVG に書き出せます。
 
 ```sh
-git clone --branch v0.10.0 https://github.com/rebuildup/hand-rs.git
+git clone --branch v0.10.1 https://github.com/rebuildup/hand-rs.git
 cd hand-rs
 cargo run --release --locked --offline --example paths > fingers.svg
 ```
@@ -60,7 +60,7 @@ cargo run --release --locked --offline --example paths > fingers.svg
 `Cargo.toml` の `[dependencies]` に追加します。クレート名は `hand-motion` です。
 
 ```toml
-hand-motion = { git = "https://github.com/rebuildup/hand-rs", tag = "v0.10.0" }
+hand-motion = { git = "https://github.com/rebuildup/hand-rs", tag = "v0.10.1" }
 ```
 
 両手でタイピングする動きから、開始後 0.57 秒の左手を取り出す例です。
@@ -88,6 +88,12 @@ fn main() {
 
 [骨格と皮膚](docs/model.md) · [運指と道具の接触](docs/dexterity.md) · [ペンの力学](docs/drive.md) · [映像の再生成](docs/production.md) · [設計目標](docs/design.ja.md)
 
-## 出典と利用条件
+## ライセンスと素材の出典
 
-[手の表面](notices/mesh.md) は Blender Studio とコミュニティの Human Base Meshes（CC0）、[骨・筋腱のデータとその可視化](notices/anatomy.md) は BodyParts3D © DBCLS（CC BY-SA 2.1 Japan）に基づきます。[glam](notices/glam-MIT.txt) は MIT ライセンスです。ライブラリ本体のライセンスは未指定です。
+hand-rs のコードと付属ドキュメントは [MIT ライセンス](LICENSE) で配布しています。操作デモの ZIP にもライセンス本文と各素材の出典を同梱しています。
+
+| 同梱物 | 出典と利用条件 |
+| --- | --- |
+| 手の表面 | [Human Base Meshes](notices/mesh.md)（Blender Studio とコミュニティ、CC0 1.0） |
+| 骨・筋腱のデータとその可視化 | [BodyParts3D](notices/anatomy.md)（© DBCLS、[CC BY-SA 2.1 Japan](https://creativecommons.org/licenses/by-sa/2.1/jp/)） |
+| Rust の依存ライブラリ | [glam](notices/glam-MIT.txt)（MIT） |
