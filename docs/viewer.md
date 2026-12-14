@@ -1,6 +1,6 @@
 # ブラウザで手を動かす
 
-**[操作デモをダウンロード](https://github.com/rebuildup/hand-rs/raw/refs/tags/v0.10.0/demo/hand-motion.zip)** して ZIP を展開し、`hand-motion.html` を WebGL 2 と WebAssembly 対応ブラウザで開きます。オフラインで動作します。
+**[操作デモをダウンロード](https://github.com/rebuildup/hand-rs/raw/refs/tags/v0.10.1/demo/hand-motion.zip)** して ZIP を展開し、`hand-motion.html` を WebGL 2 と WebAssembly 対応ブラウザで開きます。オフラインで動作します。
 
 ## 見比べる
 
@@ -22,7 +22,7 @@
 
 ## 起動
 
-ソースから生成する場合は、[v0.10.0 を取得](../README.md#rust-で指先の軌跡を描く)し、リポジトリのルートで実行します。Rust、rustup、Python が必要です。WASM ターゲットと Python パッケージが導入済みなら、最初の2行は省略できます。
+ソースから生成する場合は、[v0.10.1 を取得](../README.md#rust-で指先の軌跡を描く)し、リポジトリのルートで実行します。Rust、rustup、Python が必要です。WASM ターゲットと Python パッケージが導入済みなら、最初の2行は省略できます。
 
 ```sh
 rustup target add wasm32-unknown-unknown
