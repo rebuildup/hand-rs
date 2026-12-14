@@ -10,7 +10,10 @@ keys=np.loadtxt(stem+'-keys.csv',delimiter=',')
 trace=np.loadtxt(stem+'-trace.csv',delimiter=',',skiprows=1)
 faces=np.fromfile(stem+'.top','<u4').reshape(-1,4)
 mesh=np.memmap(stem+'.fine','<f4','r').reshape(len(trace),2,int(faces.max())+1,3)
-W,H=1440,900
+multiview='--views' in sys.argv
+if multiview and matte:
+    raise ValueError('Use a single view for matte export')
+W,H=(1440,720) if multiview else (1440,900)
 ctx=gl.create_standalone_context(backend="egl")
 ctx.enable(gl.DEPTH_TEST)
 vs="""#version 330
@@ -126,19 +129,33 @@ def frame(i):
         for k in range(3):buffer[:,3+k]=sum(np.bincount(ix,n[:,k],minlength=len(p)) for ix in faces.T)
         if buf is parts[0][0]:buffer[:,3:6]*=-1
         buf.write(buffer.tobytes())
-    angle=-.11
-    tilt=.5
-    right=np.array([math.cos(angle),math.sin(angle),0.])
-    up=np.array([-math.sin(angle)*math.cos(tilt),math.cos(angle)*math.cos(tilt),math.sin(tilt)])
-    matrix=np.stack((right,up,np.cross(right,up)))
-    prog['rot'].write(matrix.T.astype('f').tobytes())
-    prog['center']=(12,-51,20);prog['size']=(376,376*H/W);prog['mask']=int(matte)
-    for target in ([screen] if matte else [light,screen]):
-        target.use();target.clear()
-        prog['light']=int(target==light)
-        if target==screen:shadow.use(1)
-        else:tex.use(1)
-        for buf,vao in (parts if matte else [kb,*parts]):vao.render()
+    def camera(angle,tilt,center,span,rect):
+        right=np.array([math.cos(angle),math.sin(angle),0.])
+        up=np.array([-math.sin(angle)*math.cos(tilt),math.cos(angle)*math.cos(tilt),math.sin(tilt)])
+        matrix=np.stack((right,up,np.cross(right,up)))
+        prog['rot'].write(matrix.T.astype('f').tobytes())
+        prog['center']=center
+        prog['size']=(span,span*rect[3]/rect[2])
+        ctx.viewport=rect
+
+    # The light pass uses world space and can be shared across cameras.
+    if not matte:
+        light.use();light.clear()
+        prog['light']=1
+        tex.use(1)
+        for _,vao in [kb,*parts]:vao.render()
+    screen.use();screen.clear(.056,.066,.077)
+    prog['mask']=int(matte)
+    prog['light']=0
+    shadow.use(1)
+    cameras=[
+        (-.14,.46,(9,-52,18),358,(0,0,910,H)),
+        (2.43,1.01,(66,-13,25),157,(914,362,526,358)),
+        (3.02,1.4,(-47,-33,16),166,(914,0,526,358))
+    ] if multiview else [(-.11,.5,(12,-51,20),376,(0,0,W,H))]
+    for view in cameras:
+        camera(*view)
+        for _,vao in (parts if matte else [kb,*parts]):vao.render()
     ctx.copy_framebuffer(out,screen)
     if matte:
         return Image.frombytes('RGBA',(W,H),out.read(components=4),'raw','RGBA',0,-1)
